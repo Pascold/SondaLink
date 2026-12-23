@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <!-- Source of docs/social-preview.png (1280x640), rendered by scripts/render-assets.sh. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0B1220"/>
+      <stop offset="1" stop-color="#10234A"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.22" cy="0.5" r="0.45">
+      <stop offset="0" stop-color="#2563EB" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#2563EB" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2563EB"/>
+      <stop offset="1" stop-color="#1E3A8A"/>
+    </linearGradient>
+    <linearGradient id="machine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#EFF6FF"/>
+      <stop offset="1" stop-color="#FFFFFF"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="640" fill="url(#bg)"/>
+  <rect width="1280" height="640" fill="url(#glow)"/>
+  <g transform="translate(110 170) scale(1.17)">
+    <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#background)"/>
+    <rect x="36" y="62" width="64" height="132" rx="16" fill="url(#machine)"/>
+    <rect x="156" y="62" width="64" height="132" rx="16" fill="url(#machine)"/>
+    <rect x="50" y="80" width="36" height="12" rx="6" fill="#93C5FD"/>
+    <rect x="170" y="80" width="36" height="12" rx="6" fill="#93C5FD"/>
+    <polyline points="58,142 98,142 114,104 138,180 154,142 198,142" fill="none" stroke="#F59E0B" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <text x="470" y="275" font-size="112" font-weight="700" fill="#FFFFFF">SondaLink</text>
+    <text x="474" y="345" font-size="38" fill="#BFDBFE">A lightweight, fast remote client</text>
+    <text x="474" y="395" font-size="28" fill="#93C5FD" fill-opacity="0.8">Desktop app for Windows, macOS and Linux · one executable</text>
+    <text x="474" y="470" font-size="26" font-weight="600" fill="#F59E0B" letter-spacing="1">SSH · SFTP · FTP · FTPS</text>
+  </g>
+</svg>
