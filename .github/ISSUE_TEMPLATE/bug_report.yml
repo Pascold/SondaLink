@@ -1,0 +1,69 @@
+name: Bug report
+description: Something does not work as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please check the [FAQ](https://github.com/Pascold/SondaLink#faq--troubleshooting)
+        and the existing issues first. Security problems: see SECURITY.md instead.
+        Issues are public: leave out passwords, host names, personal and production data.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you expect and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The steps that lead to the problem. Use made-up names and values.
+      placeholder: |
+        1. Connect to ...
+        2. Open the folder ...
+        3. Click ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: SondaLink version
+      description: Shown in the window of SondaLink.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Linux
+    validations:
+      required: true
+  - type: dropdown
+    id: protocol
+    attributes:
+      label: Protocol
+      options:
+        - SSH (terminal)
+        - SFTP
+        - FTP
+        - FTPS
+        - Not protocol specific
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: Server software and version
+      placeholder: "OpenSSH 9.9, vsftpd 3.0.5"
+  - type: textarea
+    id: output
+    attributes:
+      label: Error message or log
+      description: Read it before you paste it; messages can hold host names, user names or file names.
+      render: text
