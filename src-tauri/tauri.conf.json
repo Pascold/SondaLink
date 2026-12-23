@@ -1,0 +1,41 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "SondaLink",
+  "mainBinaryName": "sondalink",
+  "identifier": "io.github.pascold.sondalink",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1421",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../ui/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "SondaLink",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 760,
+        "minHeight": 480,
+        "visible": false,
+        "dragDropEnabled": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "publisher": "Pascal Walski",
+    "copyright": "© 2026 Pascal Walski (Pascold). MIT OR Apache-2.0",
+    "shortDescription": "Lightweight, fast SSH, SFTP and FTP client",
+    "icon": [
+      "../assets/icon/sondalink-32.png",
+      "../assets/icon/sondalink-128.png",
+      "../assets/icon/sondalink-256.png",
+      "../assets/icon/sondalink.ico"
+    ]
+  }
+}
