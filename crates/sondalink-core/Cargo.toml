@@ -1,0 +1,10 @@
+[package]
+name = "sondalink-core"
+description = "Shared types, settings, sessions and the transfer engine of SondaLink"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true

@@ -1,0 +1,10 @@
+[package]
+name = "sondalink-ssh"
+description = "SSH connections, terminals and SFTP for SondaLink"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
