@@ -1,0 +1,117 @@
+# Contributing to SondaLink
+
+Thanks for taking the time to contribute! Bug reports, ideas and pull
+requests are all welcome. By participating you agree to follow the
+[Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Reporting bugs and requesting features
+
+- Search the [existing issues](https://github.com/Pascold/SondaLink/issues) first.
+- Use the issue templates. For bugs, include your OS, the SondaLink version,
+  the protocol, the server software and its version, and the steps that lead
+  to the problem.
+- Security problems go through a private report instead, see
+  [SECURITY.md](SECURITY.md).
+
+## Development setup
+
+You need a stable Rust toolchain (see `rust-version` in `Cargo.toml`) and
+Node.js 20.19 or newer. On Linux, install the WebKitGTK libraries:
+
+```sh
+sudo apt-get install libwebkit2gtk-4.1-dev librsvg2-dev
+```
+
+The application is built with [Tauri 2](https://tauri.app). Its Rust side
+is `src-tauri/`, a thin layer of commands over `sondalink-core`; everything
+that is neither user interface nor a protocol lives in the core. The user
+interface is in `ui/` (React, TypeScript, Tailwind CSS). Then:
+
+```sh
+npm ci
+npm run tauri dev     # window with live reload of the user interface
+npm run tauri build   # target/release/sondalink(.exe)
+```
+
+The application embeds the built user interface, so `cargo clippy` and
+`cargo test` of the whole workspace need `npm run build` first.
+`npm run build` (and `npm run dev`) also runs `scripts/licenses.mjs`, which
+collects the licenses of the Rust crates and npm packages for the releases;
+it needs `cargo` and the installed `node_modules`. It stops at a package
+that ships no license file: put the one of its repository into
+`scripts/licenses`. Code or assets copied into this repository go into
+[ATTRIBUTIONS.md](ATTRIBUTIONS.md) with their license.
+
+> Never point the tests or a development build at a production server.
+
+## Before you open a pull request
+
+Every commit must pass the same checks as CI:
+
+```sh
+npm ci && npm run build   # the Tauri crate embeds the web view
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+cargo test --workspace --locked
+```
+
+CI also runs `cargo deny check` (licenses, advisories, duplicate crates).
+To run it locally: `cargo install cargo-deny`, then `cargo deny check`.
+`node scripts/npm-licenses.mjs` checks the licenses of the npm packages.
+
+## Guidelines
+
+- **Commits** follow [Conventional Commits](https://www.conventionalcommits.org/)
+  in English: `type(scope): subject`, imperative mood, lower case, no final
+  period, at most 72 characters. Types: `feat`, `fix`, `refactor`, `test`,
+  `docs`, `ci`, `build`, `chore`, `style`, `perf`. Explain the *why* in the
+  body when it is not obvious, wrapped at 72 characters. One logical change
+  per commit. A CI check rejects other formats and commits with
+  co-author trailers. Examples:
+
+  ```text
+  feat(transfer): resume a download after the connection broke
+  fix(ftp): read listings of servers without mlsd
+  docs: describe the data folder
+  ```
+
+- **No `unwrap()`** or `expect()` in production code, and no indexing into
+  data from a server without a check: a release build stops at a panic, and
+  every running transfer with it. Show errors to the user instead.
+- **The UI never waits** for the network or the disk. It sends commands to
+  the background runtime over a channel and reacts to the events that come
+  back. The bytes of files never go through the web view.
+- **The UI only knows `sondalink-core`.** Code of a protocol lives in its
+  crate (`sondalink-ssh`, `sondalink-ftp`).
+- **Names from a server are not trusted.** A download never leaves the
+  folder the user chose.
+- **Passwords** live only in the system password store: never in a file, a
+  log, a message or `Debug` output.
+- **Texts are translated.** Every visible string exists in English and
+  Polish.
+- Do not copy code, icons or texts from other clients. FileZilla is under
+  the GPL, which does not fit the license of SondaLink.
+- Update `CHANGELOG.md` under *Unreleased* for user-visible changes.
+
+## Updating the icon and the social preview
+
+`assets/icon/sondalink.svg` and `docs/social-preview.svg` are the sources.
+After changing them, render the PNG and ICO files with
+`scripts/render-assets.sh` (requires `cargo install resvg`) and commit the
+results.
+
+## Releasing (maintainers)
+
+1. Move the *Unreleased* entries in `CHANGELOG.md` to a new version section
+   and bump `version` in `[workspace.package]` of `Cargo.toml` and in
+   `package.json`.
+2. Commit, then tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+3. The `release` workflow builds all platforms, attaches SHA-256 checksums
+   and publishes the GitHub release with the changelog section as notes.
+
+## License
+
+Unless you explicitly state otherwise, any contribution intentionally
+submitted for inclusion in SondaLink by you, as defined in the Apache-2.0
+license, shall be dual licensed as in [README.md](README.md#license),
+without any additional terms or conditions.
