@@ -1,0 +1,22 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg"],
+    "icon": [
+      "../assets/icon/sondalink-128.png",
+      "../assets/icon/sondalink-256.png",
+      "../assets/icon/sondalink-512.png"
+    ],
+    "category": "DeveloperTool",
+    "resources": {
+      "../LICENSE-MIT": "LICENSE-MIT",
+      "../LICENSE-APACHE": "LICENSE-APACHE",
+      "../ATTRIBUTIONS.md": "ATTRIBUTIONS.md",
+      "../ui/src/generated/THIRD-PARTY-LICENSES.txt": "THIRD-PARTY-LICENSES.txt"
+    },
+    "macOS": {
+      "minimumSystemVersion": "10.15"
+    }
+  }
+}
