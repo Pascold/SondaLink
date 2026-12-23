@@ -1,0 +1,178 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to (re)build, e.g. v0.1.0
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x86_64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            rust-targets: x86_64-pc-windows-msvc
+          - name: linux-x86_64
+            # The oldest supported runner keeps the glibc requirement low.
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            rust-targets: x86_64-unknown-linux-gnu
+          # One universal binary runs on Apple Silicon and Intel Macs.
+          - name: macos-universal
+            os: macos-latest
+            target: universal-apple-darwin
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Check that the tag matches the workspace version
+        shell: bash
+        run: |
+          version=$(grep -m1 '^version = ' Cargo.toml | cut -d '"' -f2)
+          if [ "v$version" != "$TAG" ]; then
+            echo "Tag $TAG does not match Cargo.toml version $version" >&2
+            exit 1
+          fi
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      # Builds the web view and the application with the web view inside.
+      # On macOS it also makes the .app and the .dmg (tauri.macos.conf.json).
+      - name: Build
+        shell: bash
+        run: |
+          npm ci
+          npm run tauri -- build --ci --target ${{ matrix.target }} -- --locked
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          mkdir dist
+          asset="sondalink-$TAG-${{ matrix.name }}.exe"
+          cp "target/${{ matrix.target }}/release/sondalink.exe" "dist/$asset"
+          (cd dist && sha256sum "$asset" > "$asset.sha256")
+
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          name="sondalink-$TAG-${{ matrix.name }}"
+          mkdir -p "dist/$name"
+          cp "target/${{ matrix.target }}/release/sondalink" "dist/$name/"
+          cp README.md LICENSE-MIT LICENSE-APACHE ATTRIBUTIONS.md CHANGELOG.md "dist/$name/"
+          licenses=ui/src/generated/THIRD-PARTY-LICENSES.txt
+          cp "$licenses" "dist/$name/"
+          # Also a file of the release, for the Windows .exe, which stands alone.
+          cp "$licenses" "dist/sondalink-$TAG-third-party-licenses.txt"
+          (cd dist && tar czf "$name.tar.gz" "$name" && rm -r "$name")
+          (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+          (cd dist && sha256sum "sondalink-$TAG-third-party-licenses.txt" > "sondalink-$TAG-third-party-licenses.txt.sha256")
+
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          bundle="target/${{ matrix.target }}/release/bundle"
+          name="sondalink-$TAG-${{ matrix.name }}"
+          mkdir dist
+          cp "$bundle"/dmg/*.dmg "dist/$name.dmg"
+          tar czf "dist/$name.app.tar.gz" -C "$bundle/macos" SondaLink.app
+          (cd dist && shasum -a 256 "$name.dmg" > "$name.dmg.sha256")
+          (cd dist && shasum -a 256 "$name.app.tar.gz" > "$name.app.tar.gz.sha256")
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # Needed for the build provenance attestation.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Collect checksums
+        run: |
+          cd dist
+          cat *.sha256 > SHA256SUMS.txt
+          rm *.sha256
+          cat SHA256SUMS.txt
+
+      # Signed proof that every release file was built by this workflow from
+      # Pascold/SondaLink. Check with: gh attestation verify <file> --repo Pascold/SondaLink
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-checksums: dist/SHA256SUMS.txt
+
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          version="${TAG#v}"
+          awk -v version="$version" '
+            /^## \[/ { if (found) exit; if (index($0, "[" version "]")) { found = 1; next } }
+            /^\[[^]]+\]: / { if (found) exit }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "No CHANGELOG.md section for $version" >&2
+            exit 1
+          fi
+          cat notes.md
+
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ env.TAG }}
+          name: SondaLink ${{ env.TAG }}
+          body_path: notes.md
+          files: dist/*
+          fail_on_unmatched_files: true
