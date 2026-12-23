@@ -1,0 +1,196 @@
+<div align="center">
+
+<a href="assets/icon/sondalink-512.png"><img src="assets/icon/sondalink-512.png" alt="Logo SondaLink" width="128"></a>
+
+# SondaLink
+
+**Lekki, szybki klient SSH, SFTP i FTP w jednym oknie.**
+
+[English](README.md) | Polski
+
+[![CI](https://github.com/Pascold/SondaLink/actions/workflows/ci.yml/badge.svg)](https://github.com/Pascold/SondaLink/actions/workflows/ci.yml)
+[![Najnowsze wydanie](https://img.shields.io/github/v/release/Pascold/SondaLink?sort=semver)](https://github.com/Pascold/SondaLink/releases/latest)
+[![Pobrania](https://img.shields.io/github/downloads/Pascold/SondaLink/total)](https://github.com/Pascold/SondaLink/releases)
+[![Licencja: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#licencja)
+[![Rust 1.95+](https://img.shields.io/badge/rust-1.95%2B-orange?logo=rust)](https://www.rust-lang.org)
+[![Platformy](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)](#instalacja)
+[![PR mile widziane](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
+
+</div>
+
+SondaLink to mała, jednoplikowa aplikacja desktopowa do pracy na zdalnych
+maszynach: terminal i pliki serwera obok siebie oraz kolejka przesyłania,
+która działa dalej, gdy pracujesz. Nie potrzebuje instalatora: jej okno
+korzysta z web view, który system już ma.
+
+> **SondaLink jest na wczesnym etapie prac.** Nie ma jeszcze wydania, a okno
+> jest na razie puste. Funkcje poniżej to plan wersji 0.1.0;
+> [Plany](#plany) pokazują, co jest gotowe.
+
+## Funkcje
+
+Planowane w wersji 0.1.0:
+
+- **Sesje** w folderach, z wyszukiwaniem. Hasła trafiają do systemowego
+  magazynu haseł (Menedżer poświadczeń Windows, pęk kluczy macOS, Secret
+  Service na Linuksie), nigdy do pliku.
+- **Terminal SSH** z kartami i podziałem okna. Logowanie hasłem, kluczem,
+  przez agenta SSH albo kodem jednorazowym, także przez host pośredni.
+- **Pliki obok terminala**: panel SFTP tego samego serwera albo dwa panele,
+  lokalny i zdalny.
+- **Kolejka przesyłania**, która przeżywa ponowne uruchomienie: pauza,
+  wznowienie i ponowienie, wiele plików naraz, a żaden plik nie jest
+  zastępowany, zanim jego nowa wersja będzie kompletna.
+- **FTP i FTPS** z tymi samymi panelami i tą samą kolejką.
+- **Klucze serwerów i certyfikaty** są pokazywane, zanim im zaufasz, a ich
+  zmiana nigdy nie jest przyjmowana po cichu.
+- **Import** sesji z FileZilli, PuTTY, OpenSSH i MobaXterm.
+- Interfejs po polsku i angielsku, jasny i ciemny motyw, jeden plik
+  wykonywalny, bez instalatora.
+
+## Obsługiwane protokoły
+
+| Protokół | Stan |
+|---|---|
+| SSH (terminal, tunele) | Planowany w 0.1.0 |
+| SFTP | Planowany w 0.1.0 |
+| FTPS (jawny i niejawny TLS) | Planowany w 0.1.0 |
+| FTP | Planowany w 0.1.0, z ostrzeżeniem: hasło nie jest szyfrowane |
+
+## Wymagania
+
+- Windows 10 lub nowszy z Microsoft Edge WebView2 Runtime (część Windows 11
+  i aktualnego Windows 10), macOS 10.15 lub nowszy albo Linux z WebKitGTK
+  4.1 (`libwebkit2gtk-4.1-0` na Debianie i Ubuntu, `webkit2gtk4.1` na
+  Fedorze).
+
+## Instalacja
+
+Nie ma jeszcze wydania; do tego czasu [zbuduj SondaLink ze
+źródeł](#budowanie-ze-źródeł).
+[Wydania](https://github.com/Pascold/SondaLink/releases) będą miały takie
+pliki:
+
+| System | Plik |
+|---|---|
+| Windows x86_64 | `sondalink-vX.Y.Z-windows-x86_64.exe` |
+| Linux x86_64 | `sondalink-vX.Y.Z-linux-x86_64.tar.gz` |
+| macOS (Apple Silicon i Intel) | `sondalink-vX.Y.Z-macos-universal.dmg` |
+| macOS, aplikacja bez obrazu dysku | `sondalink-vX.Y.Z-macos-universal.app.tar.gz` |
+
+Nie ma instalatora: umieść plik wykonywalny w dowolnym miejscu i uruchom go
+(na macOS przeciągnij **SondaLink** z obrazu dysku do *Aplikacji*). Sumy
+kontrolne są w `SHA256SUMS.txt`, a licencje bibliotek z programu w
+`sondalink-vX.Y.Z-third-party-licenses.txt`. Każdy plik wydania ma też
+podpisane poświadczenie pochodzenia (build provenance attestation), które
+dowodzi, że zbudował go workflow wydań tego repozytorium. Aby sprawdzić
+pobrany plik przez [GitHub CLI](https://cli.github.com/):
+
+```sh
+gh attestation verify sondalink-vX.Y.Z-windows-x86_64.exe --repo Pascold/SondaLink
+```
+
+- **Windows**: plik nie jest podpisany cyfrowo, więc SmartScreen może
+  ostrzec przy pierwszym uruchomieniu (*Więcej informacji → Uruchom mimo
+  to*).
+- **macOS**: aplikacja nie jest notaryzowana. Po skopiowaniu usuń raz flagę
+  kwarantanny: `xattr -dr com.apple.quarantine /Applications/SondaLink.app`.
+- **Linux**: zainstaluj WebKitGTK 4.1 (zobacz [Wymagania](#wymagania)),
+  potem `tar xzf sondalink-*.tar.gz && ./sondalink-*/sondalink`.
+
+## Użycie
+
+Okno pokazuje nazwę i wersję SondaLink. Ta sekcja będzie rosła razem z
+[planami](#plany).
+
+### Gdzie są moje pliki?
+
+SondaLink sam nie zapisuje jeszcze żadnych plików. Web view ma własny
+folder:
+
+| System | Folder web view |
+|---|---|
+| Windows | `%LOCALAPPDATA%\io.github.pascold.sondalink` |
+| macOS | `~/Library/WebKit/io.github.pascold.sondalink` |
+| Linux | `~/.local/share/io.github.pascold.sondalink` |
+
+### Co wysyła SondaLink
+
+SondaLink nie ma telemetrii, kont ani własnego serwera. Na razie nie
+nawiązuje żadnych połączeń.
+
+W systemie Windows okno rysuje Microsoft Edge WebView2, część systemu, która
+może wysyłać
+[dane diagnostyczne do Microsoftu](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/data-privacy),
+zgodnie z ustawieniami prywatności Windows.
+
+## FAQ / Rozwiązywanie problemów
+
+**Linux: okno się nie otwiera** — SondaLink potrzebuje WebKitGTK 4.1:
+`sudo apt install libwebkit2gtk-4.1-0` na Debianie i Ubuntu, `sudo dnf
+install webkit2gtk4.1` na Fedorze.
+
+**Windows: okno zostaje puste** — brakuje Microsoft Edge WebView2 Runtime
+albo jest uszkodzony. Zainstaluj go od Microsoftu (środowisko „Evergreen”).
+
+## Budowanie ze źródeł
+
+```sh
+git clone https://github.com/Pascold/SondaLink.git
+cd SondaLink
+npm ci
+npm run tauri build
+```
+
+Plik wynikowy to `target/release/sondalink` (`sondalink.exe` na Windows), z
+interfejsem w środku; na macOS build tworzy też `SondaLink.app` i obraz
+dysku. Wymagany jest Rust 1.95 lub nowszy i Node.js 20.19 lub nowszy. Na
+Linuksie najpierw zainstaluj `libwebkit2gtk-4.1-dev librsvg2-dev`.
+
+Workspace ma takie crate'y:
+
+| Crate | Przeznaczenie |
+|---|---|
+| `sondalink-core` | Wszystko poza interfejsem i protokołami |
+| `sondalink-ssh` | SSH: połączenia, terminale, SFTP i tunele |
+| `sondalink-ftp` | FTP i FTPS |
+| `sondalink` | Aplikacja desktopowa (`src-tauri/`): cienka warstwa komend [Tauri 2](https://tauri.app) nad `sondalink-core`; jej interfejs jest w `ui/` (React, TypeScript, Tailwind CSS) |
+
+## Rozwój
+
+Testy nie potrzebują serwera: `npm run build`, potem
+`cargo test --workspace`. Zobacz [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Plany
+
+- [x] Repozytorium, CI i workflow wydań
+- [ ] Główne okno: menu, karty, ustawienia (język, motyw)
+- [ ] Menedżer sesji z hasłami w systemowym magazynie haseł, logowanie SSH
+- [ ] Terminal
+- [ ] Pliki SFTP w dwóch panelach i obok terminala
+- [ ] Silnik przesyłania i kolejka
+- [ ] FTP i FTPS
+- [ ] Edycja plików na serwerze, tunele, host pośredni, porównywanie folderów
+- [ ] Import z FileZilli, PuTTY, OpenSSH i MobaXterm
+- [ ] Pierwsze wydanie `v0.1.0`
+
+Później: S3.
+
+## Współtworzenie
+
+Zobacz [CONTRIBUTING.md](CONTRIBUTING.md) i
+[Kodeks postępowania](CODE_OF_CONDUCT.md). Problemy bezpieczeństwa:
+[SECURITY.md](SECURITY.md).
+
+## Licencja
+
+Do wyboru jedna z licencji:
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- licencja MIT ([LICENSE-MIT](LICENSE-MIT))
+
+### Zasoby zewnętrzne i znaki towarowe
+
+Części zewnętrzne są wymienione w [ATTRIBUTIONS.md](ATTRIBUTIONS.md).
+FileZilla, PuTTY, OpenSSH i MobaXterm to nazwy ich właścicieli. SondaLink
+jest osobnym projektem, niepowiązanym z nimi i przez nie niewspieranym.
