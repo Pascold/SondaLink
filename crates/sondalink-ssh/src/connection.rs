@@ -5,13 +5,15 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use russh::client::{self, Handle};
+use async_trait::async_trait;
+use russh::client::{self, DisconnectReason, Handle};
 use russh::keys::{Algorithm, HashAlg, PublicKeyOrCertificate};
 use russh::Preferred;
 use sondalink_core::connect::{
     clean, ConnectError, Context, ErrorKind, Question, ServerInfo, Step,
 };
 use sondalink_core::known_hosts::HostKey;
+use sondalink_core::terminal::{Link, Shell, Size};
 use tokio::net::TcpStream;
 
 use crate::greeting::Greeted;
@@ -22,6 +24,13 @@ const ADDRESS_LIMIT: Duration = Duration::from_secs(10);
 const HANDSHAKE_LIMIT: Duration = Duration::from_secs(20);
 /// Keeps idle connections open through firewalls that drop quiet ones.
 const KEEPALIVE: Duration = Duration::from_secs(30);
+
+/// Output the server may send before it is read. Less than the default of
+/// the library, so little of it comes after a Ctrl+C.
+const WINDOW: u32 = 512 * 1024;
+
+/// Why a connection ended; empty while it is there.
+pub(crate) type Ending = Arc<Mutex<Option<ConnectError>>>;
 
 /// What a handshake learned about the server.
 #[derive(Debug, Default)]
@@ -34,6 +43,7 @@ struct Seen {
 pub(crate) struct Client {
     trusted: Option<HostKey>,
     seen: Arc<Mutex<Seen>>,
+    ending: Ending,
 }
 
 impl client::Handler for Client {
@@ -74,6 +84,20 @@ impl client::Handler for Client {
             .software = clean(software);
         Ok(())
     }
+
+    async fn disconnected(
+        &mut self,
+        reason: DisconnectReason<Self::Error>,
+    ) -> Result<(), Self::Error> {
+        let (error, result) = match reason {
+            DisconnectReason::ReceivedDisconnect(info) => {
+                (ConnectError::new(ErrorKind::Closed, info.message), Ok(()))
+            }
+            DisconnectReason::Error(error) => (ssh_error(&error), Err(error)),
+        };
+        *self.ending.lock().unwrap_or_else(PoisonError::into_inner) = Some(error);
+        result
+    }
 }
 
 /// The settings of a connection. A server has keys of several kinds; the
@@ -95,6 +119,7 @@ fn config(trusted: Option<&HostKey>) -> Arc<client::Config> {
     config.keepalive_interval = Some(KEEPALIVE);
     config.keepalive_max = 4;
     config.nodelay = true;
+    config.window_size = WINDOW;
     config.preferred = preferred;
     Arc::new(config)
 }
@@ -161,14 +186,16 @@ async fn reach(host: &str, port: u16) -> Result<TcpStream, ConnectError> {
 async fn handshake(
     context: &Context,
     trusted: Option<HostKey>,
-) -> Result<(Result<Handle<Client>, russh::Error>, Seen), ConnectError> {
+) -> Result<(Result<(Handle<Client>, Ending), russh::Error>, Seen), ConnectError> {
     let stream = reach(&context.session.host, context.session.port).await?;
     let (stream, greeting) = Greeted::new(stream);
     let seen = Arc::new(Mutex::new(Seen::default()));
     let config = config(trusted.as_ref());
+    let ending = Ending::default();
     let client = Client {
         trusted,
         seen: seen.clone(),
+        ending: ending.clone(),
     };
     let connecting = client::connect_stream(config, stream, client);
     let result = tokio::time::timeout(HANDSHAKE_LIMIT, connecting)
@@ -178,12 +205,13 @@ async fn handshake(
         return Err(ConnectError::new(ErrorKind::NotSsh, line));
     }
     let seen = std::mem::take(&mut *seen.lock().unwrap_or_else(PoisonError::into_inner));
-    Ok((result, seen))
+    Ok((result.map(|handle| (handle, ending)), seen))
 }
 
 /// A connection that is logged in.
 pub struct Connection {
     handle: Handle<Client>,
+    ending: Ending,
     server: ServerInfo,
     remembered: bool,
 }
@@ -194,7 +222,7 @@ impl Connection {
         context.user.step(Step::Connecting);
         let known = context.known_key().await?;
         let (result, seen) = handshake(context, known.clone()).await?;
-        let (mut handle, seen) = match (result, seen.key, known) {
+        let ((mut handle, ending), seen) = match (result, seen.key, known) {
             (Err(russh::Error::UnknownKey), Some(shown), Some(known)) => {
                 return Err(changed(known, shown));
             }
@@ -237,6 +265,7 @@ impl Connection {
         let remembered = crate::login::login(&mut handle, context).await?;
         Ok(Self {
             handle,
+            ending,
             server: ServerInfo {
                 software: seen.software,
                 host_key,
@@ -245,17 +274,23 @@ impl Connection {
         })
     }
 
-    pub fn server(&self) -> &ServerInfo {
-        &self.server
-    }
-
     /// The password the user typed was saved.
     pub fn remembered(&self) -> bool {
         self.remembered
     }
+}
 
-    /// Says goodbye to the server.
-    pub async fn close(self) {
+#[async_trait]
+impl Link for Connection {
+    fn server(&self) -> &ServerInfo {
+        &self.server
+    }
+
+    async fn shell(&self, size: Size) -> Result<Shell, ConnectError> {
+        crate::shell::open(&self.handle, self.ending.clone(), size).await
+    }
+
+    async fn close(&self) {
         let goodbye = self
             .handle
             .disconnect(russh::Disconnect::ByApplication, "", "en");

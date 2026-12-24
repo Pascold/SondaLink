@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::known_hosts::{HostKey, KnownHosts};
 use crate::secrets::{Secret, SecretStore};
 use crate::session::Session;
+use crate::terminal::Link;
 
 /// Something only the user can answer while a connection is made. Texts
 /// that come from the server went through [`clean`].
@@ -127,6 +128,8 @@ pub enum ErrorKind {
     AgentMissing,
     AgentEmpty,
     PasswordStore,
+    /// The login worked, but the server gives no shell.
+    NoShell,
     Other,
 }
 
@@ -153,6 +156,7 @@ impl ErrorKind {
             Self::AgentMissing => "connect.error_agent_missing",
             Self::AgentEmpty => "connect.error_agent_empty",
             Self::PasswordStore => "connect.error_password_store",
+            Self::NoShell => "connect.error_no_shell",
             Self::Other => "connect.error_other",
         }
     }
@@ -353,10 +357,9 @@ impl Context {
     }
 }
 
-/// What came of a login besides the connection.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Tested {
-    pub server: ServerInfo,
+/// What came of a login.
+pub struct Login {
+    pub link: Box<dyn Link>,
     /// A password was saved in the password store.
     pub remembered: bool,
 }
@@ -364,8 +367,8 @@ pub struct Tested {
 /// A protocol, as the worker sees it.
 #[async_trait]
 pub trait Connector: Send + Sync {
-    /// Connects, logs in and disconnects.
-    async fn test(&self, context: &Context) -> Result<Tested, ConnectError>;
+    /// Connects and logs in.
+    async fn login(&self, context: &Context) -> Result<Login, ConnectError>;
 }
 
 #[cfg(test)]

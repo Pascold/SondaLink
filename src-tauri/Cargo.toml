@@ -26,6 +26,7 @@ embed-resource = "3.0.12"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+arboard = { version = "3.7.0", default-features = false, features = ["wayland-data-control"] }
 serde = { version = "1.0.230", features = ["derive"] }
 sondalink-core = { version = "0.1.0", path = "../crates/sondalink-core" }
 sondalink-ssh = { version = "0.1.0", path = "../crates/sondalink-ssh" }

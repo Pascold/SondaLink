@@ -1,7 +1,9 @@
 # An OpenSSH server for the integration tests. The user `me` has the
 # password `pw`, a key and nothing worth protecting.
+# The programs are for trying the terminal by hand.
 FROM alpine:3
 RUN apk add --no-cache openssh-server-pam linux-pam \
+        bash htop mc ncurses tmux vim \
     && adduser -D me && echo "me:pw" | chpasswd \
     && ssh-keygen -q -A
 COPY pam /etc/pam.d/sshd

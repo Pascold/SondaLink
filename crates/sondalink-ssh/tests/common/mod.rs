@@ -13,7 +13,7 @@ use async_trait::async_trait;
 use russh::keys::ssh_key::private::Ed25519Keypair;
 use russh::keys::ssh_key::PrivateKey;
 use sondalink_core::connect::{
-    Answer, ConnectError, Connector, Context, Question, Step, Tested, User,
+    Answer, ConnectError, Connector, Context, Login, Question, ServerInfo, Step, User,
 };
 use sondalink_core::known_hosts::{HostKey, KnownHosts};
 use sondalink_core::secrets::MemoryStore;
@@ -49,6 +49,13 @@ impl User for Script {
     }
 
     fn step(&self, _step: Step) {}
+}
+
+/// What came of a test.
+#[derive(Debug)]
+pub struct Tested {
+    pub server: ServerInfo,
+    pub remembered: bool,
 }
 
 /// One computer: its trusted servers, its saved passwords and its user.
@@ -96,6 +103,15 @@ impl Desk {
     }
 
     pub async fn test(&self, session: Session) -> Result<Tested, ConnectError> {
+        let login = self.login(session).await?;
+        login.link.close().await;
+        Ok(Tested {
+            server: login.link.server().clone(),
+            remembered: login.remembered,
+        })
+    }
+
+    pub async fn login(&self, session: Session) -> Result<Login, ConnectError> {
         let context = Context {
             session,
             typed: None,
@@ -104,7 +120,7 @@ impl Desk {
             secrets: self.store.clone(),
             known_hosts: Some(self.known_hosts()),
         };
-        tokio::time::timeout(Duration::from_secs(30), Ssh.test(&context))
+        tokio::time::timeout(Duration::from_secs(30), Ssh.login(&context))
             .await
             .expect("the login hangs")
     }

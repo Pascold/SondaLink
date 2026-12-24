@@ -2,20 +2,22 @@
 //! questions and hears about them through events; it never waits.
 
 use std::collections::HashMap;
+use std::future::Future;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use serde::Serialize;
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
 use tokio::task::AbortHandle;
 
 use crate::connect::{
-    Answer, ConnectError, Connector, Context, Question, ServerInfo, Step, Tested, User,
+    Answer, ConnectError, Connector, Context, ErrorKind, Login, Question, ServerInfo, Step, User,
 };
 use crate::secrets::{Secret, SecretStore};
 use crate::session::Session;
+use crate::terminal::{pump, Ended, Flow, Input, Link, Shell, Size};
 
 /// Number of a connection, chosen by the window.
 pub type RequestId = u64;
@@ -33,7 +35,8 @@ pub enum Event {
         id: u64,
         question: Question,
     },
-    Tested {
+    /// It worked or not: a test is over, a terminal is open.
+    Connected {
         request: RequestId,
         /// The session it was for.
         session: String,
@@ -41,14 +44,18 @@ pub enum Event {
         /// A password of the session was saved.
         remembered: bool,
     },
+    /// An open terminal ended by itself.
+    Closed {
+        request: RequestId,
+        ended: Ended,
+    },
 }
 
 type Listener = Arc<dyn Fn(Event) + Send + Sync>;
 
-/// A request to test a session.
+/// A session to connect to.
 #[derive(Debug, Clone)]
-pub struct Test {
-    pub request: RequestId,
+pub struct Target {
     pub session: Session,
     /// A password typed in just now.
     pub typed: Option<Secret>,
@@ -56,9 +63,33 @@ pub struct Test {
     pub can_remember: bool,
 }
 
+/// Takes the output of a terminal to the window.
+pub type OutputSink = Box<dyn Fn(Vec<u8>) + Send + Sync>;
+
+/// A connection in use; the last terminal on it closes it.
+struct SharedLink {
+    link: Arc<dyn Link>,
+    runtime: tokio::runtime::Handle,
+}
+
+impl Drop for SharedLink {
+    fn drop(&mut self) {
+        let link = self.link.clone();
+        self.runtime.spawn(async move { link.close().await });
+    }
+}
+
+/// An open terminal, as seen from the window.
+struct Terminal {
+    link: Arc<SharedLink>,
+    input: mpsc::UnboundedSender<Input>,
+    flow: Arc<Flow>,
+}
+
 #[derive(Default)]
 struct State {
     running: HashMap<RequestId, AbortHandle>,
+    terminals: HashMap<RequestId, Terminal>,
     questions: HashMap<u64, (RequestId, oneshot::Sender<Option<Answer>>)>,
 }
 
@@ -76,12 +107,118 @@ impl Shared {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Ends `request`; false if it has ended already, so that it is told
+    /// Ends `request`; `None` if it has ended already, so that it is told
     /// about once only.
     fn end(&self, request: RequestId) -> Option<AbortHandle> {
         let mut state = self.state();
         state.questions.retain(|_, (of, _)| *of != request);
+        state.terminals.remove(&request);
         state.running.remove(&request)
+    }
+}
+
+impl Shared {
+    async fn login(
+        self: &Arc<Self>,
+        request: RequestId,
+        target: Target,
+    ) -> Result<Login, ConnectError> {
+        let context = Context {
+            session: target.session,
+            typed: target.typed,
+            can_remember: target.can_remember,
+            user: Arc::new(Window {
+                request,
+                shared: self.clone(),
+            }),
+            secrets: self.secrets.clone(),
+            known_hosts: self.known_hosts.clone(),
+        };
+        self.connector.login(&context).await
+    }
+
+    fn tell(
+        &self,
+        request: RequestId,
+        session: String,
+        result: Result<(ServerInfo, bool), ConnectError>,
+    ) {
+        let (result, remembered) = match result {
+            Ok((server, remembered)) => (Ok(server), remembered),
+            Err(error) => {
+                tracing::warn!("connection: {error}");
+                (Err(error), false)
+            }
+        };
+        (self.listener)(Event::Connected {
+            request,
+            session,
+            result,
+            remembered,
+        });
+    }
+
+    /// Runs an opened terminal until it ends.
+    async fn terminal(
+        &self,
+        request: RequestId,
+        session: String,
+        opened: Result<(Arc<SharedLink>, Shell, bool), ConnectError>,
+        output: OutputSink,
+    ) {
+        let (link, shell, remembered) = match opened {
+            Ok(opened) => opened,
+            Err(error) => {
+                if self.end(request).is_some() {
+                    self.tell(request, session, Err(error));
+                }
+                return;
+            }
+        };
+        let Shell {
+            mut reader,
+            mut writer,
+        } = shell;
+        let (input, mut inputs) = mpsc::unbounded_channel();
+        let flow = Arc::new(Flow::default());
+        let server = link.link.server().clone();
+        {
+            let mut state = self.state();
+            if !state.running.contains_key(&request) {
+                return;
+            }
+            let terminal = Terminal {
+                link,
+                input,
+                flow: flow.clone(),
+            };
+            state.terminals.insert(request, terminal);
+        }
+        self.tell(request, session, Ok((server, remembered)));
+        let write = async {
+            while let Some(input) = inputs.recv().await {
+                let written = match input {
+                    Input::Data(data) => writer.write(data).await,
+                    Input::Resize(size) => writer.resize(size.sane()).await,
+                };
+                if let Err(error) = written {
+                    // The reader finds out why, and tells it.
+                    tracing::debug!("input was not sent: {error}");
+                    break;
+                }
+            }
+            std::future::pending::<Ended>().await
+        };
+        let ended = tokio::select! {
+            ended = pump(&mut *reader, &flow, &*output) => ended,
+            ended = write => ended,
+        };
+        if let Ended::Lost { error } = &ended {
+            tracing::warn!("terminal: {error}");
+        }
+        if self.end(request).is_some() {
+            (self.listener)(Event::Closed { request, ended });
+        }
     }
 }
 
@@ -148,32 +285,110 @@ impl Worker {
     }
 
     /// Connects and logs in to see whether it works; ends with
-    /// [`Event::Tested`].
-    pub fn test(&self, test: Test) {
-        let Some(runtime) = &self.runtime else { return };
-        let request = test.request;
-        let shared = self.shared.clone();
-        // Held until the request is listed, so it cannot end before.
-        let mut state = self.shared.state();
-        let task = runtime.spawn(async move {
-            let id = test.session.id.clone();
-            let context = Context {
-                session: test.session,
-                typed: test.typed,
-                can_remember: test.can_remember,
-                user: Arc::new(Window {
-                    request,
-                    shared: shared.clone(),
-                }),
-                secrets: shared.secrets.clone(),
-                known_hosts: shared.known_hosts.clone(),
+    /// [`Event::Connected`].
+    pub fn test(&self, request: RequestId, target: Target) {
+        self.run(request, |shared, _| async move {
+            let id = target.session.id.clone();
+            let result = match shared.login(request, target).await {
+                Ok(login) => {
+                    let server = login.link.server().clone();
+                    login.link.close().await;
+                    Ok((server, login.remembered))
+                }
+                Err(error) => Err(error),
             };
-            let result = shared.connector.test(&context).await;
             if shared.end(request).is_some() {
-                tell(&shared, request, id, result);
+                shared.tell(request, id, result);
             }
         });
+    }
+
+    /// Connects and opens a terminal. [`Event::Connected`] tells whether it
+    /// worked, and [`Event::Closed`] when it ends by itself.
+    pub fn open(&self, request: RequestId, target: Target, size: Size, output: OutputSink) {
+        self.run(request, |shared, runtime| async move {
+            let id = target.session.id.clone();
+            let opened = match shared.login(request, target).await {
+                Ok(login) => {
+                    let link = Arc::new(SharedLink {
+                        link: login.link.into(),
+                        runtime,
+                    });
+                    let shell = link.link.shell(size.sane()).await;
+                    shell.map(|shell| (link, shell, login.remembered))
+                }
+                Err(error) => Err(error),
+            };
+            shared.terminal(request, id, opened, output).await;
+        });
+    }
+
+    /// Opens another terminal on the connection of `beside`, without a new
+    /// login.
+    pub fn open_beside(
+        &self,
+        request: RequestId,
+        beside: RequestId,
+        size: Size,
+        output: OutputSink,
+    ) {
+        let link = self
+            .shared
+            .state()
+            .terminals
+            .get(&beside)
+            .map(|t| t.link.clone());
+        self.run(request, |shared, _| async move {
+            let opened = match link {
+                Some(link) => {
+                    let shell = link.link.shell(size.sane()).await;
+                    shell.map(|shell| (link, shell, false))
+                }
+                None => Err(ConnectError::new(ErrorKind::Closed, "")),
+            };
+            shared
+                .terminal(request, String::new(), opened, output)
+                .await;
+        });
+    }
+
+    fn run<F: Future<Output = ()> + Send + 'static>(
+        &self,
+        request: RequestId,
+        work: impl FnOnce(Arc<Shared>, tokio::runtime::Handle) -> F,
+    ) {
+        let Some(runtime) = &self.runtime else { return };
+        // Held until the request is listed, so it cannot end before.
+        let mut state = self.shared.state();
+        let task = runtime.spawn(work(self.shared.clone(), runtime.handle().clone()));
         state.running.insert(request, task.abort_handle());
+    }
+
+    /// Sends what the user typed to a terminal.
+    pub fn input(&self, request: RequestId, input: Input) {
+        if let Some(terminal) = self.shared.state().terminals.get(&request) {
+            let _ = terminal.input.send(input);
+        }
+    }
+
+    /// The window has shown `bytes` of the output of a terminal.
+    pub fn confirm(&self, request: RequestId, bytes: usize) {
+        if let Some(terminal) = self.shared.state().terminals.get(&request) {
+            terminal.flow.confirm(bytes);
+        }
+    }
+
+    /// How many terminals are open.
+    pub fn open_terminals(&self) -> usize {
+        self.shared.state().terminals.len()
+    }
+
+    /// Ends everything, as [`Worker::cancel`] does.
+    pub fn cancel_all(&self) {
+        let running: Vec<_> = self.shared.state().running.keys().copied().collect();
+        for request in running {
+            self.cancel(request);
+        }
     }
 
     /// Answers a question, `None` to give up. An answer to a question
@@ -185,33 +400,13 @@ impl Worker {
         }
     }
 
-    /// Gives up a connection. Nothing more is told about it.
+    /// Gives up a connection or closes a terminal. Nothing more is told
+    /// about it.
     pub fn cancel(&self, request: RequestId) {
         if let Some(task) = self.shared.end(request) {
             task.abort();
         }
     }
-}
-
-fn tell(
-    shared: &Shared,
-    request: RequestId,
-    session: String,
-    result: Result<Tested, ConnectError>,
-) {
-    let (result, remembered) = match result {
-        Ok(tested) => (Ok(tested.server), tested.remembered),
-        Err(error) => {
-            tracing::warn!("connection test: {error}");
-            (Err(error), false)
-        }
-    };
-    (shared.listener)(Event::Tested {
-        request,
-        session,
-        result,
-        remembered,
-    });
 }
 
 impl Drop for Worker {
@@ -231,13 +426,68 @@ mod tests {
     use super::*;
     use crate::known_hosts::HostKey;
     use crate::secrets::MemoryStore;
+    use crate::terminal::{Output, ShellReader, ShellWriter};
 
-    /// A server whose password is `pw`.
-    struct Fake;
+    /// A server whose password is `pw` and whose shell repeats what is
+    /// typed, until `exit`.
+    #[derive(Default)]
+    struct Fake {
+        closed: Arc<AtomicU64>,
+    }
+
+    struct FakeLink {
+        server: ServerInfo,
+        closed: Arc<AtomicU64>,
+    }
+
+    struct Echo(tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>);
+    struct Keys(tokio::sync::mpsc::UnboundedSender<Vec<u8>>);
+
+    #[async_trait]
+    impl Link for FakeLink {
+        fn server(&self) -> &ServerInfo {
+            &self.server
+        }
+
+        async fn shell(&self, _size: Size) -> Result<Shell, ConnectError> {
+            let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+            Ok(Shell {
+                reader: Box::new(Echo(receiver)),
+                writer: Box::new(Keys(sender)),
+            })
+        }
+
+        async fn close(&self) {
+            self.closed.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    #[async_trait]
+    impl ShellReader for Echo {
+        async fn read(&mut self) -> Output {
+            match self.0.recv().await {
+                Some(data) if data != b"exit" => Output::Data(data),
+                _ => Output::Ended(Ended::Exited { status: Some(3) }),
+            }
+        }
+    }
+
+    #[async_trait]
+    impl ShellWriter for Keys {
+        async fn write(&mut self, data: Vec<u8>) -> Result<(), ConnectError> {
+            let _ = self.0.send(data);
+            Ok(())
+        }
+
+        async fn resize(&mut self, size: Size) -> Result<(), ConnectError> {
+            self.write(format!("{}x{}", size.cols, size.rows).into())
+                .await
+        }
+    }
 
     #[async_trait]
     impl Connector for Fake {
-        async fn test(&self, context: &Context) -> Result<Tested, ConnectError> {
+        async fn login(&self, context: &Context) -> Result<Login, ConnectError> {
             context.user.step(Step::Connecting);
             let answer = context
                 .ask(Question::Password {
@@ -250,14 +500,17 @@ mod tests {
                 .await?;
             let password = answer.values.first().cloned().unwrap_or_default();
             assert_eq!(password.expose(), "pw");
-            Ok(Tested {
-                server: ServerInfo {
-                    software: "fake".into(),
-                    host_key: HostKey {
-                        algorithm: "a".into(),
-                        fingerprint: "b".into(),
+            Ok(Login {
+                link: Box::new(FakeLink {
+                    server: ServerInfo {
+                        software: "fake".into(),
+                        host_key: HostKey {
+                            algorithm: "a".into(),
+                            fingerprint: "b".into(),
+                        },
                     },
-                },
+                    closed: self.closed.clone(),
+                }),
                 remembered: answer.remember && context.remember(password).await,
             })
         }
@@ -266,16 +519,20 @@ mod tests {
     fn start() -> (Worker, mpsc::Receiver<Event>, Arc<MemoryStore>) {
         let (sender, events) = mpsc::channel();
         let store = Arc::new(MemoryStore::default());
-        let worker = Worker::start(Arc::new(Fake), store.clone(), None, move |event| {
-            let _ = sender.send(event);
-        })
+        let worker = Worker::start(
+            Arc::new(Fake::default()),
+            store.clone(),
+            None,
+            move |event| {
+                let _ = sender.send(event);
+            },
+        )
         .unwrap();
         (worker, events, store)
     }
 
-    fn test(request: RequestId) -> Test {
-        Test {
-            request,
+    fn target() -> Target {
+        Target {
             session: Session {
                 id: "s".into(),
                 ..Session::default()
@@ -298,7 +555,7 @@ mod tests {
     #[test]
     fn questions_are_answered_and_passwords_kept() {
         let (worker, events, store) = start();
-        worker.test(test(1));
+        worker.test(1, target());
         let id = asked(&events);
         worker.answer(
             id,
@@ -307,7 +564,7 @@ mod tests {
                 remember: true,
             }),
         );
-        let Event::Tested {
+        let Event::Connected {
             result, remembered, ..
         } = events.recv_timeout(SOON).unwrap()
         else {
@@ -321,9 +578,9 @@ mod tests {
     #[test]
     fn giving_up_a_question_ends_the_connection() {
         let (worker, events, _) = start();
-        worker.test(test(1));
+        worker.test(1, target());
         worker.answer(asked(&events), None);
-        let Event::Tested { result, .. } = events.recv_timeout(SOON).unwrap() else {
+        let Event::Connected { result, .. } = events.recv_timeout(SOON).unwrap() else {
             panic!("not the end");
         };
         assert_eq!(result.unwrap_err(), ConnectError::cancelled());
@@ -332,13 +589,85 @@ mod tests {
     #[test]
     fn a_cancelled_connection_is_silent() {
         let (worker, events, _) = start();
-        worker.test(test(1));
+        worker.test(1, target());
         let id = asked(&events);
         worker.cancel(1);
         worker.answer(id, Some(Answer::default()));
         assert!(events.recv_timeout(Duration::from_millis(200)).is_err());
         // The next one is not disturbed.
-        worker.test(test(2));
+        worker.test(2, target());
         asked(&events);
+    }
+
+    /// Opens terminal `request` and answers with the right password.
+    fn open(
+        worker: &Worker,
+        events: &mpsc::Receiver<Event>,
+        request: RequestId,
+    ) -> mpsc::Receiver<Vec<u8>> {
+        let (sender, output) = mpsc::channel();
+        let sink = Box::new(move |data| {
+            let _ = sender.send(data);
+        });
+        worker.open(request, target(), Size { cols: 80, rows: 24 }, sink);
+        let answer = Answer {
+            values: vec!["pw".into()],
+            remember: false,
+        };
+        worker.answer(asked(events), Some(answer));
+        connected(events);
+        output
+    }
+
+    fn connected(events: &mpsc::Receiver<Event>) {
+        let event = events.recv_timeout(SOON).unwrap();
+        assert!(
+            matches!(event, Event::Connected { result: Ok(_), .. }),
+            "{event:?}"
+        );
+    }
+
+    #[test]
+    fn terminals_share_a_connection_until_the_last_one_ends() {
+        let (sender, events) = mpsc::channel();
+        let closed = Arc::new(AtomicU64::new(0));
+        let fake = Arc::new(Fake {
+            closed: closed.clone(),
+        });
+        let store = Arc::new(MemoryStore::default());
+        let worker = Worker::start(fake, store, None, move |event| {
+            let _ = sender.send(event);
+        })
+        .unwrap();
+        let first = open(&worker, &events, 1);
+        let (sender, second) = mpsc::channel();
+        let size = Size { cols: 80, rows: 24 };
+        let sink = Box::new(move |data| {
+            let _ = sender.send(data);
+        });
+        // No question this time.
+        worker.open_beside(2, 1, size, sink);
+        connected(&events);
+        worker.input(1, Input::Data(b"one".to_vec()));
+        worker.input(2, Input::Resize(size));
+        assert_eq!(first.recv_timeout(SOON).unwrap(), b"one");
+        assert_eq!(second.recv_timeout(SOON).unwrap(), b"80x24");
+        assert_eq!(worker.open_terminals(), 2);
+
+        // One is closed by the user, silently; the other goes on.
+        worker.cancel(1);
+        worker.input(2, Input::Data(b"two".to_vec()));
+        assert_eq!(second.recv_timeout(SOON).unwrap(), b"two");
+        assert_eq!(closed.load(Ordering::SeqCst), 0);
+        worker.input(2, Input::Data(b"exit".to_vec()));
+        let ended = Ended::Exited { status: Some(3) };
+        let event = events.recv_timeout(SOON).unwrap();
+        assert_eq!(event, Event::Closed { request: 2, ended });
+        assert_eq!(worker.open_terminals(), 0);
+        let until = std::time::Instant::now() + SOON;
+        while closed.load(Ordering::SeqCst) == 0 && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(closed.load(Ordering::SeqCst), 1);
     }
 }

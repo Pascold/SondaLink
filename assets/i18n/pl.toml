@@ -167,6 +167,7 @@ export_failed = "Nie udało się wyeksportować: {error}"
 imported = "Przejęto ustawienia, dodano {count} {count:sesję|sesje|sesji}."
 import_failed = "Nie udało się zaimportować: {error}"
 problem_address = "Wpisz użytkownik@serwer, a jeśli port jest inny niż 22, dodaj na końcu :port."
+gone = "Tej sesji już nie ma na liście."
 
 [connect]
 title = "Łączenie: {name}"
@@ -214,3 +215,4 @@ error_agent_missing = "Nie działa żaden agent SSH. Uruchom ssh-agent lub Pagea
 error_agent_empty = "Agent SSH nie ma żadnych kluczy. Dodaj klucz, na przykład poleceniem ssh-add."
 error_password_store = "Nie udało się odczytać magazynu haseł systemu. Odblokuj go albo wpisz hasło w sesji."
 error_other = "Połączenie się nie udało."
+error_no_shell = "Serwer wpuszcza, ale nie daje terminala. To konto może służyć tylko do plików."

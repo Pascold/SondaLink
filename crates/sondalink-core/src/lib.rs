@@ -11,6 +11,7 @@ pub mod paths;
 pub mod private;
 pub mod secrets;
 pub mod session;
+pub mod terminal;
 pub mod window;
 pub mod worker;
 

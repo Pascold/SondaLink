@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
-use sondalink_core::config::{self, AppConfig, Language, Theme};
+use sondalink_core::config::{self, AppConfig, Language, Scheme, TerminalConfig, Theme};
 use sondalink_core::i18n::{self, Texts};
 use sondalink_core::paths::AppPaths;
 use tauri_plugin_opener::OpenerExt;
@@ -88,6 +88,7 @@ impl AppState {
         let mut config = self.config();
         config.language = settings.language;
         config.theme = settings.theme;
+        config.terminal = settings.terminal.into();
         config.shortcuts = settings
             .shortcuts
             .into_iter()
@@ -134,6 +135,43 @@ pub struct Settings {
     /// Keyboard shortcuts changed from their defaults (see
     /// [`AppConfig::shortcuts`]).
     shortcuts: BTreeMap<String, String>,
+    terminal: TerminalSettings,
+}
+
+/// See [`TerminalConfig`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalSettings {
+    font: String,
+    font_size: u32,
+    scheme: Scheme,
+    scrollback: u32,
+    server_clipboard: bool,
+}
+
+impl From<TerminalConfig> for TerminalSettings {
+    fn from(config: TerminalConfig) -> Self {
+        Self {
+            font: config.font,
+            font_size: config.font_size,
+            scheme: config.scheme,
+            scrollback: config.scrollback,
+            server_clipboard: config.server_clipboard,
+        }
+    }
+}
+
+impl From<TerminalSettings> for TerminalConfig {
+    fn from(settings: TerminalSettings) -> Self {
+        Self {
+            font: settings.font,
+            font_size: settings.font_size,
+            scheme: settings.scheme,
+            scrollback: settings.scrollback,
+            server_clipboard: settings.server_clipboard,
+        }
+        .sane()
+    }
 }
 
 impl Settings {
@@ -142,6 +180,7 @@ impl Settings {
             language: config.language,
             theme: config.theme,
             shortcuts: config.shortcuts.clone(),
+            terminal: config.terminal.clone().into(),
         }
     }
 }
@@ -265,6 +304,12 @@ mod tests {
                 ("tab.new".into(), "mod+n".into()),
                 ("odd id".into(), "f1".into()),
             ]),
+            terminal: TerminalConfig {
+                font: "a;b".into(),
+                font_size: 16,
+                ..TerminalConfig::default()
+            }
+            .into(),
         }
     }
 
@@ -279,6 +324,7 @@ mod tests {
         assert_eq!(kept.theme, Theme::Light);
         assert_eq!(kept.language, Some(Language::Pl));
         assert_eq!(kept.shortcuts.keys().collect::<Vec<_>>(), ["tab.new"]);
+        assert_eq!((&*kept.terminal.font, kept.terminal.font_size), ("", 16));
         assert_eq!(again.notice, None);
     }
 

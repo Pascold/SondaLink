@@ -3,9 +3,10 @@
 mod connection;
 mod greeting;
 mod login;
+mod shell;
 
 use async_trait::async_trait;
-use sondalink_core::connect::{ConnectError, Connector, Context, Tested};
+use sondalink_core::connect::{ConnectError, Connector, Context, Login};
 
 pub use connection::Connection;
 
@@ -15,13 +16,11 @@ pub struct Ssh;
 
 #[async_trait]
 impl Connector for Ssh {
-    async fn test(&self, context: &Context) -> Result<Tested, ConnectError> {
+    async fn login(&self, context: &Context) -> Result<Login, ConnectError> {
         let connection = Connection::open(context).await?;
-        let tested = Tested {
-            server: connection.server().clone(),
+        Ok(Login {
             remembered: connection.remembered(),
-        };
-        connection.close().await;
-        Ok(tested)
+            link: Box::new(connection),
+        })
     }
 }

@@ -5,10 +5,24 @@
 mod commands;
 mod logging;
 mod sessions;
+mod terminals;
 mod window;
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use sondalink_core::paths::AppPaths;
-use tauri::Manager;
+use tauri::webview::PageLoadEvent;
+use tauri::{Emitter, Manager, State};
+
+/// The window asked whether to close with open terminals.
+#[derive(Default)]
+struct CloseAsked(AtomicBool);
+
+/// The user keeps the window open after all.
+#[tauri::command]
+fn keep_open(asked: State<'_, CloseAsked>) {
+    asked.0.store(false, Ordering::Relaxed);
+}
 
 /// Starts the application and blocks until it quits.
 pub fn run() {
@@ -18,6 +32,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(commands::AppState::load(paths))
+        .manage(terminals::Clipboard::default())
+        .manage(CloseAsked::default())
         .setup(|app| {
             app.manage(sessions::Connections::start(app.handle().clone())?);
             // The web view shows the window once its theme is applied.
@@ -45,9 +61,41 @@ pub fn run() {
             sessions::pick_key_file,
             sessions::export_config,
             sessions::import_config,
+            terminals::read_address,
+            terminals::open_terminal,
+            terminals::terminal_input,
+            terminals::terminal_resize,
+            terminals::terminal_shown,
+            terminals::read_clipboard,
+            terminals::write_clipboard,
+            terminals::open_link,
+            keep_open,
         ])
+        .on_page_load(|webview, payload| {
+            // A page that starts anew knows nothing of the terminals the
+            // one before it had open.
+            if let (PageLoadEvent::Started, Some(connections)) = (
+                payload.event(),
+                webview.try_state::<sessions::Connections>(),
+            ) {
+                connections.worker().cancel_all();
+            }
+        })
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { .. } = event {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let open = window
+                    .try_state::<sessions::Connections>()
+                    .map_or(0, |connections| connections.worker().open_terminals());
+                // Asked once only: a web view that does not answer must not
+                // keep the window open.
+                let asked = window.state::<CloseAsked>();
+                if open > 0
+                    && !asked.0.swap(true, Ordering::Relaxed)
+                    && window.emit("close-asked", open).is_ok()
+                {
+                    api.prevent_close();
+                    return;
+                }
                 if let Some(paths) = window.state::<commands::AppState>().paths() {
                     window::save(window, paths);
                 }

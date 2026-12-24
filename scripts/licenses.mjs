@@ -42,6 +42,7 @@ const NOT_BUILT = {
 const UPSTREAM = {
   "alloc-stdlib": ["rust-alloc-no-stdlib.txt"],
   block2: ["objc2.txt", "objc2-sheldon.txt"],
+  "clipboard-win": ["BSL-1.0.txt"],
   dlopen2: ["dlopen2.txt"],
   dlopen2_derive: ["dlopen2.txt"],
   objc2: ["objc2.txt", "objc2-sheldon.txt"],

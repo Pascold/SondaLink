@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use sondalink_core::config::AppConfig;
 use sondalink_core::connect::{change_known_hosts, Answer};
 use sondalink_core::secrets::{KeyringStore, Secret, SecretStore};
-use sondalink_core::session::{self, Auth, Session};
-use sondalink_core::worker::{Event, RequestId, Test, Worker};
+use sondalink_core::session::{self, Auth, Problem, Session};
+use sondalink_core::worker::{Event, RequestId, Target, Worker};
 use sondalink_ssh::Ssh;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -36,7 +36,7 @@ impl Connections {
             .paths()
             .map(|paths| paths.known_hosts_file());
         let worker = Worker::start(Arc::new(Ssh), secrets.clone(), known_hosts, move |event| {
-            if let Event::Tested {
+            if let Event::Connected {
                 session,
                 remembered: true,
                 ..
@@ -49,6 +49,10 @@ impl Connections {
             }
         })?;
         Ok(Self { worker, secrets })
+    }
+
+    pub fn worker(&self) -> &Worker {
+        &self.worker
     }
 }
 
@@ -123,13 +127,19 @@ pub enum FormError {
     Failed { message: String },
 }
 
+impl FormError {
+    pub fn invalid(problems: Vec<Problem>) -> Self {
+        Self::Invalid {
+            problems: problems.into_iter().map(Problem::text_key).collect(),
+        }
+    }
+}
+
 fn checked(form: SessionForm) -> Result<(Session, Secret), FormError> {
     Session::from(form.session)
         .checked(&form.port)
         .map(|session| (session, form.password))
-        .map_err(|problems| FormError::Invalid {
-            problems: problems.into_iter().map(|p| p.text_key()).collect(),
-        })
+        .map_err(FormError::invalid)
 }
 
 #[derive(Debug, Serialize)]
@@ -260,7 +270,7 @@ pub fn delete_session(
 }
 
 /// Tests the session of a form that need not be saved. The answer comes as
-/// the event `tested`.
+/// the event `connected`.
 #[tauri::command]
 pub fn test_form(
     state: State<'_, AppState>,
@@ -274,12 +284,12 @@ pub fn test_form(
         .config()
         .session(&session.id)
         .is_some_and(|saved| saved.save_password && saved.auth == session.auth);
-    connections.worker.test(Test {
-        request,
+    let target = Target {
         session,
         typed: Some(password),
         can_remember: false,
-    });
+    };
+    connections.worker.test(request, target);
     Ok(())
 }
 
@@ -294,12 +304,12 @@ pub fn test_session(
     let Some(session) = state.config().session(&id).cloned() else {
         return false;
     };
-    connections.worker.test(Test {
-        request,
+    let target = Target {
         session,
         typed: None,
         can_remember: state.can_save(),
-    });
+    };
+    connections.worker.test(request, target);
     true
 }
 
@@ -309,6 +319,7 @@ pub fn answer(connections: State<'_, Connections>, id: u64, answer: Option<Answe
     connections.worker.answer(id, answer);
 }
 
+/// Gives up a connection or closes a terminal.
 #[tauri::command]
 pub fn cancel(connections: State<'_, Connections>, request: RequestId) {
     connections.worker.cancel(request);
