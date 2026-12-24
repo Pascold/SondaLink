@@ -8,3 +8,15 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 publish.workspace = true
+
+[dependencies]
+async-trait = "0.1.92"
+russh = { version = "0.67.1", default-features = false, features = ["ring", "cipher-aes-ctr", "cipher-aes-gcm", "kex-dh", "kex-ecdh", "kex-mlkem", "key-ecdsa", "key-rsa", "key-encryption", "hash-sha1"] }
+sondalink-core = { version = "0.1.0", path = "../sondalink-core" }
+tokio = { version = "1.55.0", features = ["net", "rt", "sync", "time"] }
+tracing = "0.1.45"
+
+[dev-dependencies]
+futures-util = "0.3.34"
+tempfile = "3.27.0"
+tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread", "io-util"] }

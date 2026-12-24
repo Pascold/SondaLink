@@ -45,6 +45,18 @@ that ships no license file: put the one of its repository into
 `scripts/licenses`. Code or assets copied into this repository go into
 [ATTRIBUTIONS.md](ATTRIBUTIONS.md) with their license.
 
+Some tests are ignored because they need more than the source code: an
+OpenSSH server in a container, the password store of the system, or, on
+Windows, the pipe of the SSH agent, which must be free. The servers of the
+container listen on `127.0.0.1` only, ports 2201 to 2203, for the user `me`
+with the password `pw`:
+
+```sh
+docker compose -f tests/docker-compose.yml up -d --build
+cargo test -p sondalink-ssh --test openssh -- --ignored
+docker compose -f tests/docker-compose.yml down
+```
+
 > Never point the tests or a development build at a production server.
 
 ## Before you open a pull request

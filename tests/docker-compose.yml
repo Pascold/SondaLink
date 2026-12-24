@@ -1,0 +1,10 @@
+# Servers for the integration tests, see CONTRIBUTING.md. They listen on
+# this computer only.
+name: sondalink-tests
+services:
+  openssh:
+    build: openssh
+    ports:
+      - "127.0.0.1:2201:2201"
+      - "127.0.0.1:2202:2202"
+      - "127.0.0.1:2203:2203"

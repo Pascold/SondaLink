@@ -1,0 +1,16 @@
+# One port for each way to log in.
+Port 2201
+Port 2202
+Port 2203
+UsePAM yes
+AuthorizedKeysFile /etc/ssh/authorized_keys
+PasswordAuthentication yes
+KbdInteractiveAuthentication yes
+
+# The password only as a question.
+Match LocalPort 2202
+    PasswordAuthentication no
+
+# A key and then a question.
+Match LocalPort 2203
+    AuthenticationMethods publickey,keyboard-interactive
