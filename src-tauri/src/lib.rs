@@ -4,6 +4,7 @@
 
 mod commands;
 mod logging;
+mod sessions;
 mod window;
 
 use sondalink_core::paths::AppPaths;
@@ -15,8 +16,10 @@ pub fn run() {
     logging::start(paths.as_ref());
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .manage(commands::AppState::load(paths))
         .setup(|app| {
+            app.manage(sessions::Connections::start(app.handle().clone())?);
             // The web view shows the window once its theme is applied.
             let state = app.state::<commands::AppState>();
             if let (Some(main), Some(paths)) = (app.get_webview_window("main"), state.paths()) {
@@ -31,6 +34,17 @@ pub fn run() {
             commands::open_outside,
             logging::read_log,
             logging::log_error,
+            sessions::sessions,
+            sessions::save_session,
+            sessions::delete_session,
+            sessions::test_form,
+            sessions::test_session,
+            sessions::answer,
+            sessions::cancel,
+            sessions::forget_host_key,
+            sessions::pick_key_file,
+            sessions::export_config,
+            sessions::import_config,
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { .. } = event {

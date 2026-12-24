@@ -1,0 +1,190 @@
+import { type FormEvent, type ReactNode, useId, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { api, type FormError, type Session, type SessionForm } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
+import { testForm } from "@/stores/connect";
+import { sessionsChanged, useSessions } from "@/stores/sessions";
+
+const AUTHS = ["password", "key", "agent", "interactive"] as const;
+const close = () => useSessions.setState({ editing: null });
+
+/** The form of a new or saved session. */
+export function SessionDialog() {
+  const { t } = useI18n();
+  const editing = useSessions((s) => s.editing);
+  return (
+    <Dialog open={editing !== null} onOpenChange={(open) => !open && close()}>
+      <DialogContent className="max-h-[calc(100%-2rem)] grid-cols-[minmax(0,1fr)] overflow-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{t(editing?.id ? "session.edit_title" : "session.new_title")}</DialogTitle>
+          <DialogDescription>{t("session.form_hint")}</DialogDescription>
+        </DialogHeader>
+        {editing && <Form initial={editing} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Form({ initial }: { initial: Session }) {
+  const { t } = useI18n();
+  const id = useId();
+  const sessions = useSessions((s) => s.sessions);
+  const [session, setSession] = useState(initial);
+  const [port, setPort] = useState(String(initial.port));
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<FormError | null>(null);
+  const [busy, setBusy] = useState(false);
+  const set = (change: Partial<Session>) => setSession((session) => ({ ...session, ...change }));
+
+  const { auth } = session;
+  const hasSecret = auth === "password" || auth === "key";
+  const saved = initial.savePassword && initial.auth === auth;
+  const folders = [...new Set(sessions.map((s) => s.folder).filter(Boolean))].sort();
+  const form: SessionForm = { session, port, password: hasSecret ? password : "" };
+  const problem = (key: string) => error?.kind === "invalid" && error.problems.includes(key);
+
+  const run = async (work: () => Promise<FormError | null>) => {
+    setBusy(true);
+    setError(await work());
+    setBusy(false);
+  };
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    void run(async () => {
+      try {
+        sessionsChanged(await api.saveSession(form));
+        close();
+        return null;
+      } catch (error) {
+        return error as FormError;
+      }
+    });
+  };
+  const browse = () => {
+    api.pickKeyFile().then(
+      (keyFile) => keyFile && set({ keyFile }),
+      (error) => setError({ kind: "failed", message: String(error) }),
+    );
+  };
+
+  /** A field with its label and what is wrong with it. */
+  const field = (name: string, label: string, problemKey: string | null, input: (id: string, wrong: boolean) => ReactNode) => {
+    const wrong = problemKey !== null && problem(problemKey);
+    return (
+      <>
+        <Label htmlFor={`${id}-${name}`} className="mt-2.5 self-start">
+          {t(label)}
+        </Label>
+        <div className="min-w-0">
+          {input(`${id}-${name}`, wrong)}
+          {wrong && (
+            <p role="alert" className="mt-1 text-xs text-destructive">
+              {t(problemKey)}
+            </p>
+          )}
+        </div>
+      </>
+    );
+  };
+  const plain = { spellCheck: false, autoComplete: "off", autoCapitalize: "off" };
+
+  return (
+    <form onSubmit={save} className="grid gap-4">
+      <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-3">
+        {field("host", "session.host", "session.problem_host", (id, wrong) => (
+          <Input {...plain} id={id} autoFocus aria-invalid={wrong} value={session.host} onChange={(e) => set({ host: e.target.value })} />
+        ))}
+        {field("port", "session.port", "session.problem_port", (id, wrong) => (
+          <Input {...plain} id={id} inputMode="numeric" className="w-24" aria-invalid={wrong} value={port} onChange={(e) => setPort(e.target.value)} />
+        ))}
+        {field("user", "session.user", "session.problem_user", (id, wrong) => (
+          <Input {...plain} id={id} aria-invalid={wrong} value={session.user} onChange={(e) => set({ user: e.target.value })} />
+        ))}
+        {field("auth", "session.auth", null, (id) => (
+          <Select
+            value={auth}
+            onValueChange={(v) => {
+              // What was typed for one kind of login is not for another.
+              setPassword("");
+              set({ auth: v as Session["auth"] });
+            }}
+          >
+            <SelectTrigger id={id} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {AUTHS.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {t(`session.auth_${value}`)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ))}
+        {auth === "key" &&
+          field("key", "session.key_file", "session.problem_key_file", (id, wrong) => (
+            <div className="flex gap-2">
+              <Input {...plain} id={id} aria-invalid={wrong} placeholder="~/.ssh/id_ed25519" value={session.keyFile} onChange={(e) => set({ keyFile: e.target.value })} />
+              <Button type="button" variant="outline" onClick={browse}>
+                {t("session.browse")}
+              </Button>
+            </div>
+          ))}
+        {hasSecret &&
+          field("password", auth === "key" ? "session.passphrase" : "session.password", null, (id) => (
+            <>
+              <Input
+                id={id}
+                type="password"
+                autoComplete="new-password"
+                placeholder={t(saved && session.savePassword ? "session.saved_secret" : "session.ask_later")}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                }}
+              />
+              <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+                <Checkbox checked={session.savePassword} onCheckedChange={(on) => set({ savePassword: on === true })} />
+                {t("session.save_password")}
+              </label>
+            </>
+          ))}
+        {field("name", "session.name", null, (id) => (
+          <Input {...plain} id={id} placeholder={t("session.name_hint")} value={session.name} onChange={(e) => set({ name: e.target.value })} />
+        ))}
+        {field("folder", "session.folder", null, (id) => (
+          <>
+            <Input {...plain} id={id} list={`${id}-list`} placeholder={t("session.folder_hint")} value={session.folder} onChange={(e) => set({ folder: e.target.value })} />
+            <datalist id={`${id}-list`}>
+              {folders.map((folder) => (
+                <option key={folder} value={folder} />
+              ))}
+            </datalist>
+          </>
+        ))}
+      </div>
+      {error?.kind === "failed" && (
+        <p role="alert" className="selectable text-sm wrap-anywhere text-destructive">
+          {error.message}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" disabled={busy} className="mr-auto" onClick={() => void run(() => testForm(form))}>
+          {t("session.test")}
+        </Button>
+        <Button type="button" variant="ghost" onClick={close}>
+          {t("common.cancel")}
+        </Button>
+        <Button type="submit" disabled={busy}>
+          {t("common.save")}
+        </Button>
+      </div>
+    </form>
+  );
+}

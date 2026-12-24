@@ -1,4 +1,4 @@
-import { Keyboard, Settings } from "lucide-react";
+import { Keyboard, Plus, Settings } from "lucide-react";
 
 import logo from "../../../../assets/icon/sondalink.svg";
 import { Button } from "@/components/ui/button";
@@ -6,9 +6,10 @@ import type { AppInfo } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { type CommandId, commandLabelKey, useKeysLabels } from "@/lib/keymap";
 import { type SettingsPage, useApp } from "@/stores/app";
+import { newSession } from "@/stores/sessions";
 
 /** The shortcuts the start tab lists. */
-const LISTED: CommandId[] = ["tab.new", "tab.close", "tab.next", "sidebar.toggle", "settings.open"];
+const LISTED: CommandId[] = ["session.new", "tab.new", "tab.close", "tab.next", "sidebar.toggle", "settings.open"];
 
 export function StartTab({ app }: { app: AppInfo }) {
   const { t } = useI18n();
@@ -21,6 +22,10 @@ export function StartTab({ app }: { app: AppInfo }) {
         <h1 className="text-2xl font-semibold tracking-tight">{app.name}</h1>
         <p className="max-w-md text-muted-foreground">{t("start.tagline")}</p>
         <p className="max-w-md text-xs text-muted-foreground">{t("start.early")}</p>
+        <Button className="mt-2" onClick={() => newSession()}>
+          <Plus />
+          {t("session.new")}
+        </Button>
         <dl className="mt-4 grid grid-cols-[auto_auto] gap-x-6 gap-y-1.5 text-left text-xs text-muted-foreground">
           {LISTED.map((id) => (
             <div key={id} className="contents">

@@ -3,6 +3,9 @@ import { House, PanelLeftOpen, ScrollText } from "lucide-react";
 import { useEffect, useState } from "react";
 import { usePanelRef } from "react-resizable-panels";
 
+import { ConnectDialog } from "@/components/sessions/ConnectDialog";
+import { DeleteSessionDialog } from "@/components/sessions/DeleteSessionDialog";
+import { SessionDialog } from "@/components/sessions/SessionDialog";
 import { AboutDialog } from "@/components/shell/AboutDialog";
 import { ErrorBoundary } from "@/components/shell/ErrorBoundary";
 import { LogTab } from "@/components/shell/LogTab";
@@ -20,6 +23,8 @@ import { type I18n, I18nContext, makeI18n } from "@/lib/i18n";
 import { keymapOf, useKeymap, useKeysLabels, withKeys } from "@/lib/keymap";
 import { applyTheme } from "@/lib/theme";
 import { useApp } from "@/stores/app";
+import { listenToWorker } from "@/stores/connect";
+import { loadSessions, newSession } from "@/stores/sessions";
 import { settingsSaved, useSettings } from "@/stores/settings";
 import { type Tab, useTabs } from "@/stores/tabs";
 
@@ -98,6 +103,9 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
     document.documentElement.lang = i18n.language;
   }, [i18n.language]);
 
+  useEffect(loadSessions, []);
+  useEffect(listenToWorker, []);
+
   const sidebarRef = usePanelRef();
   const [sidebar] = useState(loadSidebar);
   const [collapsed, setCollapsed] = useState(sidebar.collapsed);
@@ -115,6 +123,7 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
   };
   useShortcuts(
     {
+      "session.new": () => newSession(),
       "tab.new": () => open("start"),
       "tab.close": closeActive,
       "tab.next": () => step(1),
@@ -201,6 +210,9 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
         <StatusBar app={app} />
       </div>
       <SettingsDialog dataFolder={dataFolder} />
+      <SessionDialog />
+      <DeleteSessionDialog />
+      <ConnectDialog />
       <AboutDialog app={app} />
     </I18nContext.Provider>
   );

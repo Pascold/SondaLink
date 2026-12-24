@@ -12,6 +12,7 @@ import { isMac } from "./platform";
  *  Ctrl+Shift, as other terminals do. The name of a command is the text
  *  `shortcuts.<id with "_" for ".">`. */
 export const COMMANDS = [
+  { id: "session.new", keys: "mod+shift+n" },
   { id: "tab.new", keys: "mod+shift+t" },
   { id: "tab.close", keys: "mod+shift+w" },
   { id: "tab.next", keys: "mod+tab" },

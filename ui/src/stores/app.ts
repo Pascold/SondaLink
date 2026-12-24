@@ -3,9 +3,9 @@ import { create } from "zustand";
 
 import { api, type Outside } from "@/lib/api";
 
-/** A status bar message about a problem: a text key with placeholders, or a
- *  text the Rust side already translated. */
-export type AppNotice = { key: string; args: Record<string, string> } | { text: string };
+/** A status bar message: a text key with placeholders, or a text the Rust
+ *  side already translated. It is about a problem unless `info` is set. */
+export type AppNotice = { key: string; args: Record<string, string>; info?: boolean } | { text: string };
 
 export type SettingsPage = "general" | "shortcuts";
 

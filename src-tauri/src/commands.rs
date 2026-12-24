@@ -43,8 +43,42 @@ impl AppState {
         self.paths.as_ref()
     }
 
-    fn config(&self) -> MutexGuard<'_, AppConfig> {
+    pub(crate) fn config(&self) -> MutexGuard<'_, AppConfig> {
         self.config.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Settings and sessions are written to the data folder.
+    pub(crate) fn can_save(&self) -> bool {
+        self.can_save
+    }
+
+    /// The text `key` about `error` in the language of the user.
+    pub(crate) fn message(&self, key: &str, error: &str) -> String {
+        message(&self.config(), key, error)
+    }
+
+    /// Changes the configuration and writes it. A change that cannot be
+    /// written does not happen; the error is a translated message.
+    pub(crate) fn change_config<T>(
+        &self,
+        change: impl FnOnce(&mut AppConfig) -> T,
+    ) -> Result<T, String> {
+        let mut config = self.config();
+        let mut changed = config.clone();
+        let result = change(&mut changed);
+        self.write(&changed)?;
+        *config = changed;
+        Ok(result)
+    }
+
+    fn write(&self, config: &AppConfig) -> Result<(), String> {
+        let Some(paths) = self.paths.as_ref().filter(|_| self.can_save) else {
+            return Ok(());
+        };
+        config.save(&paths.config_file()).map_err(|error| {
+            tracing::error!("cannot save the settings: {error}");
+            message(config, "status.config_save_failed", &error.to_string())
+        })
     }
 
     /// Takes the settings and writes them to `config.toml`. The settings
@@ -59,18 +93,13 @@ impl AppState {
             .into_iter()
             .filter(|(id, keys)| config::valid_shortcut(id, keys))
             .collect();
-        let Some(paths) = self.paths.as_ref().filter(|_| self.can_save) else {
-            return Ok(());
-        };
-        config.save(&paths.config_file()).map_err(|error| {
-            tracing::error!("cannot save the settings: {error}");
-            i18n::text(
-                config.language.unwrap_or_else(i18n::system_language),
-                "status.config_save_failed",
-                &[("error", &error.to_string())],
-            )
-        })
+        self.write(&config)
     }
+}
+
+fn message(config: &AppConfig, key: &str, error: &str) -> String {
+    let language = config.language.unwrap_or_else(i18n::system_language);
+    i18n::text(language, key, &[("error", error)])
 }
 
 /// A message for the status bar: a text key with its placeholders, so the
@@ -108,7 +137,7 @@ pub struct Settings {
 }
 
 impl Settings {
-    fn of(config: &AppConfig) -> Self {
+    pub(crate) fn of(config: &AppConfig) -> Self {
         Self {
             language: config.language,
             theme: config.theme,

@@ -21,7 +21,7 @@ export function useShortcuts(shortcuts: Shortcuts, chooseTab: (digit: number) =>
       if (!command && !digit) return;
       event.preventDefault();
       // An open dialog comes first: nothing changes behind it.
-      if (document.querySelector('[role="dialog"]') && command !== "app.quit") return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]') && command !== "app.quit") return;
       if (command) current.current.shortcuts[command]();
       else current.current.chooseTab(Number(digit));
     };

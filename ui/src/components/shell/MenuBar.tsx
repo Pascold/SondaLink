@@ -17,6 +17,7 @@ import { LANGUAGE_NAMES, useI18n } from "@/lib/i18n";
 import { useKeysLabels } from "@/lib/keymap";
 import { openOutside, useApp } from "@/stores/app";
 import { changeSettings, useSettings } from "@/stores/settings";
+import { exportConfig, importConfig, newSession } from "@/stores/sessions";
 import { useTabs } from "@/stores/tabs";
 
 interface Props {
@@ -41,6 +42,11 @@ export function MenuBar({ onCloseTab, onToggleSidebar, onQuit }: Props) {
       <MenubarMenu>
         <MenubarTrigger className={TRIGGER}>{t("menu.file")}</MenubarTrigger>
         <MenubarContent>
+          <MenubarItem onSelect={() => newSession()}>
+            {t("menu.new_session")}
+            <MenubarShortcut>{keys("session.new")}</MenubarShortcut>
+          </MenubarItem>
+          <MenubarSeparator />
           <MenubarItem onSelect={() => open("start")}>
             {t("menu.new_tab")}
             <MenubarShortcut>{keys("tab.new")}</MenubarShortcut>
@@ -54,6 +60,8 @@ export function MenuBar({ onCloseTab, onToggleSidebar, onQuit }: Props) {
             {t("menu.settings")}
             <MenubarShortcut>{keys("settings.open")}</MenubarShortcut>
           </MenubarItem>
+          <MenubarItem onSelect={exportConfig}>{t("menu.export")}</MenubarItem>
+          <MenubarItem onSelect={importConfig}>{t("menu.import")}</MenubarItem>
           <MenubarSeparator />
           <MenubarItem onSelect={onQuit}>
             {t("menu.quit")}

@@ -51,6 +51,101 @@ export interface LogReply {
  *  file in the file manager. */
 export type Outside = "repository" | "issues" | "log";
 
+/** How a server is logged in to. */
+export type Auth = "password" | "key" | "agent" | "interactive";
+
+/** A saved server. Its password never comes here; `savePassword` tells
+ *  that there is one. */
+export interface Session {
+  /** "" until it is saved. */
+  id: string;
+  name: string;
+  /** "" for none. */
+  folder: string;
+  host: string;
+  port: number;
+  user: string;
+  auth: Auth;
+  keyFile: string;
+  savePassword: boolean;
+}
+
+export interface SessionForm {
+  session: Session;
+  /** As typed. */
+  port: string;
+  /** "" leaves the saved one. */
+  password: string;
+}
+
+export type FormError =
+  /** Text keys of the wrong fields. */
+  | { kind: "invalid"; problems: string[] }
+  | { kind: "failed"; message: string };
+
+export interface SavedSessions {
+  sessions: Session[];
+  /** The password store did not follow: a translated message. */
+  warning: string | null;
+}
+
+export interface Imported {
+  added: number;
+  sessions: Session[];
+  settings: Settings;
+}
+
+export interface HostKey {
+  algorithm: string;
+  fingerprint: string;
+}
+
+/** What a connection asks the user. */
+export type Question =
+  | { kind: "hostKey"; host: string; port: number; key: HostKey }
+  | { kind: "password"; user: string; host: string; again: boolean; canRemember: boolean; remember: boolean }
+  | { kind: "passphrase"; file: string; again: boolean; canRemember: boolean; remember: boolean }
+  | {
+      kind: "interactive";
+      host: string;
+      name: string;
+      instructions: string;
+      prompts: { text: string; echo: boolean }[];
+    };
+
+export interface Answer {
+  /** One for each field; none trusts a host key. */
+  values: string[];
+  remember: boolean;
+}
+
+export interface ServerInfo {
+  software: string;
+  hostKey: HostKey;
+}
+
+export interface ConnectError {
+  /** The text key of what happened, and its placeholders. */
+  key: string;
+  args: Record<string, string>;
+  /** The raw message. */
+  detail: string;
+  cancelled: boolean;
+  changedKey: { known: HostKey; shown: HostKey } | null;
+}
+
+/** The events of the worker (see `worker.rs` of the core). */
+export type WorkerEvent =
+  | { event: "step"; request: number; step: "connecting" | "loggingIn" }
+  | { event: "asked"; request: number; id: number; question: Question }
+  | {
+      event: "tested";
+      request: number;
+      session: string;
+      result: { Ok: ServerInfo } | { Err: ConnectError };
+      remembered: boolean;
+    };
+
 export const api = {
   startup: () => invoke<Startup>("startup"),
   texts: (language: Language | null) => invoke<TextsReply>("texts", { language }),
@@ -58,4 +153,17 @@ export const api = {
   openOutside: (target: Outside) => invoke<void>("open_outside", { target }),
   readLog: () => invoke<LogReply>("read_log"),
   logError: (message: string) => invoke<void>("log_error", { message }),
+  sessions: () => invoke<Session[]>("sessions"),
+  saveSession: (form: SessionForm) => invoke<SavedSessions>("save_session", { form }),
+  deleteSession: (id: string) => invoke<SavedSessions>("delete_session", { id }),
+  testForm: (request: number, form: SessionForm) => invoke<void>("test_form", { request, form }),
+  /** False if there is no such session any more. */
+  testSession: (request: number, id: string) => invoke<boolean>("test_session", { request, id }),
+  answer: (id: number, answer: Answer | null) => invoke<void>("answer", { id, answer }),
+  cancel: (request: number) => invoke<void>("cancel", { request }),
+  forgetHostKey: (host: string, port: number) => invoke<void>("forget_host_key", { host, port }),
+  /** `null` when the user cancelled, also below. */
+  pickKeyFile: () => invoke<string | null>("pick_key_file"),
+  exportConfig: () => invoke<string | null>("export_config"),
+  importConfig: () => invoke<Imported | null>("import_config"),
 };
