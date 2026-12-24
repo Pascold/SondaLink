@@ -1,5 +1,6 @@
 //! Files on a server over SFTP.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -7,20 +8,25 @@ use futures_util::future::join_all;
 use russh::client::Handle;
 use russh::ChannelMsg;
 use russh_sftp::client::error::Error;
-use russh_sftp::client::rawsession::SftpResult;
+use russh_sftp::client::rawsession::{Limits, SftpResult};
 use russh_sftp::client::{Config, RawSftpSession};
+use russh_sftp::extensions::LIMITS;
 use russh_sftp::protocol::{File, FileAttributes, Name, OpenFlags, StatusCode};
 use sondalink_core::connect::{ConnectError, ErrorKind};
 use sondalink_core::files::name::{escape, is_plain, unescape};
-use sondalink_core::files::{Capabilities, Entry, FileError, FileErrorKind, Kind, Meta, RemoteFs};
+use sondalink_core::files::{
+    Capabilities, Entry, FileError, FileErrorKind, FileReader, FileWriter, Kind, Meta, RemoteFs,
+    Start,
+};
 use tokio::sync::OnceCell;
 
 use crate::connection::{ssh_error, Client, Ending};
+use crate::flow::{Reader, Writer};
 
 /// How long the server may take to start SFTP.
 const LIMIT: Duration = Duration::from_secs(30);
 /// How long it may take for each answer.
-const ANSWER_LIMIT: u64 = 30;
+const ANSWER_LIMIT: u64 = 60;
 
 /// Pieces of a folder asked for at the same time, once it turns out to
 /// have many. A server gives about a hundred names in each, so on a slow
@@ -29,10 +35,27 @@ const PIECES_AT_ONCE: usize = 16;
 
 /// The files of a server.
 pub(crate) struct Sftp {
-    session: RawSftpSession,
+    session: Arc<RawSftpSession>,
     ending: Ending,
     home: OnceCell<String>,
+    /// The server tells its limits.
+    has_limits: bool,
+    /// The largest pieces it reads and writes.
+    pieces: OnceCell<Pieces>,
 }
+
+#[derive(Debug, Clone, Copy)]
+struct Pieces {
+    read: u32,
+    write: u32,
+}
+
+/// Every server takes pieces of this size.
+const SAFE_PIECE: u32 = 32 * 1024;
+/// The most asked of one that takes more. A packet must stay below the
+/// 256 KiB both sides allow.
+const LARGEST_READ: u32 = 128 * 1024;
+const LARGEST_WRITE: u32 = 128 * 1024;
 
 fn no_files(detail: impl ToString) -> ConnectError {
     ConnectError::new(ErrorKind::NoFiles, detail)
@@ -72,15 +95,17 @@ async fn start(handle: &Handle<Client>, ending: Ending) -> Result<Sftp, ConnectE
         ..Config::default()
     };
     let session = RawSftpSession::new_with_config(channel.into_stream(), config);
-    session.init().await.map_err(no_files)?;
+    let version = session.init().await.map_err(no_files)?;
     Ok(Sftp {
-        session,
+        has_limits: version.extensions.contains_key(LIMITS),
+        pieces: OnceCell::new(),
+        session: Arc::new(session),
         ending,
         home: OnceCell::new(),
     })
 }
 
-fn file_error(error: Error) -> FileError {
+pub(crate) fn file_error(error: Error) -> FileError {
     let kind = match &error {
         Error::Status(status) => match status.status_code {
             StatusCode::NoSuchFile => FileErrorKind::NotFound,
@@ -97,7 +122,7 @@ fn file_error(error: Error) -> FileError {
     FileError::new(kind, error)
 }
 
-fn meta(attributes: &FileAttributes, line: &str) -> Meta {
+pub(crate) fn meta(attributes: &FileAttributes, line: &str) -> Meta {
     const KIND: u32 = 0o170_000;
     let mode = attributes.permissions;
     let kind = match mode.map(|mode| mode & KIND) {
@@ -163,6 +188,31 @@ impl Sftp {
         }
     }
 
+    async fn pieces(&self) -> Pieces {
+        let ask = || async {
+            let mut pieces = Pieces {
+                read: SAFE_PIECE,
+                write: SAFE_PIECE,
+            };
+            if !self.has_limits {
+                return pieces;
+            }
+            match self.session.limits().await.map(Limits::from) {
+                Ok(limits) => {
+                    let sane = |told: Option<u64>, most: u32| {
+                        let told = told.and_then(|told| u32::try_from(told).ok());
+                        told.map_or(SAFE_PIECE, |told| told.clamp(1024, most))
+                    };
+                    pieces.read = sane(limits.read_len, LARGEST_READ);
+                    pieces.write = sane(limits.write_len, LARGEST_WRITE);
+                }
+                Err(error) => tracing::debug!("no limits: {error}"),
+            }
+            pieces
+        };
+        *self.pieces.get_or_init(ask).await
+    }
+
     async fn is_folder(&self, path: &str) -> Option<bool> {
         let meta = self.stat_target(path).await.ok()?;
         Some(meta.kind == Kind::Folder)
@@ -177,6 +227,39 @@ impl RemoteFs for Sftp {
             symlink: true,
             trash: false,
         }
+    }
+
+    fn is_shared(&self) -> bool {
+        true
+    }
+
+    async fn read(
+        &self,
+        path: &str,
+        from: u64,
+        size: Option<u64>,
+    ) -> Result<Box<dyn FileReader>, FileError> {
+        let piece = self.pieces().await.read;
+        let empty = FileAttributes::empty();
+        let opened = self.session.open(unescape(path), OpenFlags::READ, empty);
+        let handle = opened.await.map_err(file_error)?.handle;
+        let session = self.session.clone();
+        Ok(Box::new(Reader::new(session, handle, from, size, piece)))
+    }
+
+    async fn write(&self, path: &str, start: Start) -> Result<Box<dyn FileWriter>, FileError> {
+        let piece = self.pieces().await.write;
+        let (flags, from) = match start {
+            Start::New => (OpenFlags::CREATE | OpenFlags::EXCLUDE, 0),
+            Start::Over => (OpenFlags::CREATE | OpenFlags::TRUNCATE, 0),
+            Start::At(from) => (OpenFlags::empty(), from),
+        };
+        let flags = flags | OpenFlags::WRITE;
+        let empty = FileAttributes::empty();
+        let opened = self.session.open(unescape(path), flags, empty);
+        let handle = opened.await.map_err(file_error)?.handle;
+        let session = self.session.clone();
+        Ok(Box::new(Writer::new(session, handle, from, piece as usize)))
     }
 
     async fn home(&self) -> Result<String, FileError> {

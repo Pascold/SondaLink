@@ -15,7 +15,7 @@ use sondalink_core::connect::{
 use sondalink_core::files::RemoteFs;
 use sondalink_core::known_hosts::HostKey;
 use sondalink_core::terminal::{Link, Shell, Size};
-use tokio::net::TcpStream;
+use tokio::net::{TcpSocket, TcpStream};
 use tokio::sync::watch;
 
 use crate::greeting::Greeted;
@@ -30,6 +30,14 @@ const KEEPALIVE: Duration = Duration::from_secs(30);
 /// Output the server may send before it is read. Less than the default of
 /// the library, so little of it comes after a Ctrl+C.
 const WINDOW: u32 = 512 * 1024;
+/// The same for a connection that only carries files. With a delay of
+/// 50 ms it allows about 160 MB/s.
+const BULK_WINDOW: u32 = 8 * 1024 * 1024;
+/// What Windows may hold of the data sent. With its usual 64 KiB every
+/// write waits for the other side, which cut uploads to a third. Other
+/// systems choose a size that fits by themselves.
+#[cfg(windows)]
+const BULK_SEND_BUFFER: u32 = 4 * 1024 * 1024;
 
 /// Why a connection ended; empty while it is there.
 pub(crate) type Ending = Arc<watch::Sender<Option<ConnectError>>>;
@@ -105,7 +113,7 @@ impl client::Handler for Client {
 /// The settings of a connection. A server has keys of several kinds; the
 /// kind that is trusted already is asked for first, or another good key
 /// would look like a changed one.
-fn config(trusted: Option<&HostKey>) -> Arc<client::Config> {
+fn config(trusted: Option<&HostKey>, bulk: bool) -> Arc<client::Config> {
     let mut preferred = Preferred::DEFAULT;
     if let Some(trusted) = trusted {
         let is_trusted = |algorithm: &Algorithm| match algorithm {
@@ -121,7 +129,7 @@ fn config(trusted: Option<&HostKey>) -> Arc<client::Config> {
     config.keepalive_interval = Some(KEEPALIVE);
     config.keepalive_max = 4;
     config.nodelay = true;
-    config.window_size = WINDOW;
+    config.window_size = if bulk { BULK_WINDOW } else { WINDOW };
     config.preferred = preferred;
     Arc::new(config)
 }
@@ -155,8 +163,24 @@ pub(crate) fn ssh_error(error: &russh::Error) -> ConnectError {
     ConnectError::new(kind, error)
 }
 
+async fn dial(address: SocketAddr, bulk: bool) -> io::Result<TcpStream> {
+    let socket = match address {
+        SocketAddr::V4(_) => TcpSocket::new_v4()?,
+        SocketAddr::V6(_) => TcpSocket::new_v6()?,
+    };
+    #[cfg(windows)]
+    if bulk {
+        if let Err(error) = socket.set_send_buffer_size(BULK_SEND_BUFFER) {
+            tracing::debug!("no larger send buffer: {error}");
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = bulk;
+    socket.connect(address).await
+}
+
 /// Opens a TCP connection to the first address of the host that answers.
-async fn reach(host: &str, port: u16) -> Result<TcpStream, ConnectError> {
+async fn reach(host: &str, port: u16, bulk: bool) -> Result<TcpStream, ConnectError> {
     let lookup = tokio::net::lookup_host((host, port));
     let addresses: Vec<SocketAddr> = match tokio::time::timeout(ADDRESS_LIMIT, lookup).await {
         Ok(Ok(addresses)) => addresses.collect(),
@@ -165,7 +189,7 @@ async fn reach(host: &str, port: u16) -> Result<TcpStream, ConnectError> {
     };
     let mut failure = ConnectError::new(ErrorKind::HostNotFound, "the name has no address");
     for address in addresses {
-        failure = match tokio::time::timeout(ADDRESS_LIMIT, TcpStream::connect(address)).await {
+        failure = match tokio::time::timeout(ADDRESS_LIMIT, dial(address, bulk)).await {
             Ok(Ok(stream)) => {
                 if let Err(error) = stream.set_nodelay(true) {
                     tracing::debug!("no TCP_NODELAY: {error}");
@@ -189,10 +213,11 @@ async fn handshake(
     context: &Context,
     trusted: Option<HostKey>,
 ) -> Result<(Result<(Handle<Client>, Ending), russh::Error>, Seen), ConnectError> {
-    let stream = reach(&context.session.host, context.session.port).await?;
+    let session = &context.session;
+    let stream = reach(&session.host, session.port, context.bulk).await?;
     let (stream, greeting) = Greeted::new(stream);
     let seen = Arc::new(Mutex::new(Seen::default()));
-    let config = config(trusted.as_ref());
+    let config = config(trusted.as_ref(), context.bulk);
     let ending = Ending::default();
     let client = Client {
         trusted,
@@ -325,7 +350,7 @@ mod tests {
                 algorithm: algorithm.into(),
                 fingerprint: String::new(),
             };
-            config(Some(&key)).preferred.key[0].clone()
+            config(Some(&key), false).preferred.key[0].clone()
         };
         assert!(matches!(first("ssh-rsa"), Algorithm::Rsa { hash: Some(_) }));
         assert_eq!(first("ssh-ed25519"), Algorithm::Ed25519);
@@ -336,6 +361,6 @@ mod tests {
             algorithm: "ssh-rsa".into(),
             fingerprint: String::new(),
         };
-        assert_eq!(config(Some(&key)).preferred.key.len(), all);
+        assert_eq!(config(Some(&key), false).preferred.key.len(), all);
     }
 }

@@ -8,3 +8,5 @@ services:
       - "127.0.0.1:2201:2201"
       - "127.0.0.1:2202:2202"
       - "127.0.0.1:2203:2203"
+    # For a slow line, see CONTRIBUTING.md.
+    cap_add: [NET_ADMIN]

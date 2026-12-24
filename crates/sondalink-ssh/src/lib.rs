@@ -1,6 +1,7 @@
 //! SSH for SondaLink: connections, logins, terminals, SFTP and tunnels.
 
 mod connection;
+mod flow;
 mod greeting;
 mod login;
 mod sftp;
