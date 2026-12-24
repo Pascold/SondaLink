@@ -67,6 +67,67 @@ pub enum Theme {
     System,
 }
 
+/// Colours of the terminal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Scheme {
+    /// Dark or light, as the window.
+    #[default]
+    Auto,
+    Dark,
+    Light,
+    Contrast,
+    Warm,
+}
+
+/// How terminals look and behave.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TerminalConfig {
+    /// Name of a font on this computer, empty for the usual one.
+    pub font: String,
+    /// In pixels.
+    pub font_size: u32,
+    pub scheme: Scheme,
+    /// Lines kept above the screen.
+    pub scrollback: u32,
+    /// Programs on the server may write to the clipboard (OSC 52).
+    pub server_clipboard: bool,
+}
+
+impl Default for TerminalConfig {
+    fn default() -> Self {
+        Self {
+            font: String::new(),
+            font_size: 14,
+            scheme: Scheme::default(),
+            scrollback: 10_000,
+            server_clipboard: false,
+        }
+    }
+}
+
+impl TerminalConfig {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// The settings with every value in its limits.
+    pub fn sane(self) -> Self {
+        let font = self.font.trim();
+        let odd = |c: char| c.is_control() || "\"\\;{}<>".contains(c);
+        Self {
+            font: match font.chars().count() <= 100 && !font.contains(odd) {
+                true => font.to_owned(),
+                false => String::new(),
+            },
+            font_size: self.font_size.clamp(8, 40),
+            scrollback: self.scrollback.min(100_000),
+            ..self
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
@@ -80,6 +141,8 @@ pub struct AppConfig {
     /// the command has no shortcut.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub shortcuts: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "TerminalConfig::is_default")]
+    pub terminal: TerminalConfig,
     /// The saved servers. Last, as TOML wants tables after values.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sessions: Vec<Session>,
@@ -92,6 +155,7 @@ impl Default for AppConfig {
             language: None,
             theme: Theme::default(),
             shortcuts: BTreeMap::new(),
+            terminal: TerminalConfig::default(),
             sessions: Vec::new(),
         }
     }
@@ -123,6 +187,7 @@ impl AppConfig {
         }
         let mut config: AppConfig = table.try_into()?;
         config.config_version = CONFIG_VERSION;
+        config.terminal = config.terminal.sane();
         config.give_ids();
         Ok(config)
     }
@@ -184,6 +249,7 @@ impl AppConfig {
         }
         self.language = file.language;
         self.theme = file.theme;
+        self.terminal = file.terminal;
         self.shortcuts = file
             .shortcuts
             .into_iter()

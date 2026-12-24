@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::secrets::Secret;
+
 pub const SSH_PORT: u16 = 22;
 
 /// How the server is logged in to.
@@ -63,6 +65,26 @@ impl Default for Session {
     }
 }
 
+/// Replaces `%40` and the like in a part of a URL.
+fn decode_percent(text: &str) -> String {
+    let mut bytes = Vec::with_capacity(text.len());
+    let mut rest = text.as_bytes();
+    while let Some((&first, after)) = rest.split_first() {
+        let code = match (first, after) {
+            (b'%', [high, low, ..]) => std::str::from_utf8(&[*high, *low])
+                .ok()
+                .and_then(|digits| u8::from_str_radix(digits, 16).ok()),
+            _ => None,
+        };
+        bytes.push(code.unwrap_or(first));
+        rest = match code {
+            Some(_) => after.get(2..).unwrap_or_default(),
+            None => after,
+        };
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
 /// A wrong field of the session form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Problem {
@@ -70,10 +92,18 @@ pub enum Problem {
     Port,
     User,
     KeyFile,
+    /// Not an address of an SSH server.
+    Address,
 }
 
 impl Problem {
-    pub const ALL: [Problem; 4] = [Self::Host, Self::Port, Self::User, Self::KeyFile];
+    pub const ALL: [Problem; 5] = [
+        Self::Host,
+        Self::Port,
+        Self::User,
+        Self::KeyFile,
+        Self::Address,
+    ];
 
     /// The text that explains it.
     pub fn text_key(self) -> &'static str {
@@ -82,6 +112,7 @@ impl Problem {
             Problem::Port => "session.problem_port",
             Problem::User => "session.problem_user",
             Problem::KeyFile => "session.problem_key_file",
+            Problem::Address => "session.problem_address",
         }
     }
 }
@@ -148,6 +179,36 @@ impl Session {
         }
     }
 
+    /// The server of an address typed as `user@host`, `user@host:port` or
+    /// `ssh://user@host:port`, and the password if one was in it.
+    pub fn from_address(address: &str) -> Result<(Session, Secret), Vec<Problem>> {
+        let address = address.trim();
+        let (is_url, rest) = match address.split_once("://") {
+            Some((scheme, rest)) if scheme.eq_ignore_ascii_case("ssh") => {
+                (true, rest.split(['/', '?', '#']).next().unwrap_or_default())
+            }
+            Some(_) => return Err(vec![Problem::Address]),
+            None => (false, address),
+        };
+        let (login, place) = rest.rsplit_once('@').unwrap_or(("", rest));
+        let (user, password) = login.split_once(':').unwrap_or((login, ""));
+        let decode = |text: &str| match is_url {
+            true => decode_percent(text),
+            false => text.to_owned(),
+        };
+        // The colons of an IPv6 address are no port.
+        let (host, port) = match place.rsplit_once(':') {
+            Some((host, port)) if !host.contains(':') || host.ends_with(']') => (host, port),
+            _ => (place, "22"),
+        };
+        let session = Session {
+            host: host.to_owned(),
+            user: decode(user),
+            ..Session::default()
+        };
+        Ok((session.checked(port)?, decode(password).into()))
+    }
+
     /// Everything but the id is the same.
     pub fn same_as(&self, other: &Session) -> bool {
         Session {
@@ -210,7 +271,14 @@ mod tests {
             ..Session::default()
         };
         for port in ["", "0", "65536", "-1", "ssh"] {
-            assert_eq!(empty.checked(port).unwrap_err(), Problem::ALL);
+            let problems = empty.checked(port).unwrap_err();
+            let all = [
+                Problem::Host,
+                Problem::Port,
+                Problem::User,
+                Problem::KeyFile,
+            ];
+            assert_eq!(problems, all);
         }
         for host in ["a b", "me@host", "host/x", "a\nb"] {
             let session = Session {
@@ -218,6 +286,35 @@ mod tests {
                 ..session()
             };
             assert_eq!(session.checked("22").unwrap_err(), [Problem::Host]);
+        }
+    }
+
+    #[test]
+    fn addresses_are_understood() {
+        let read = |address: &str| {
+            let (s, password) = Session::from_address(address).unwrap();
+            (s.user, s.host, s.port, password.expose().to_owned())
+        };
+        let expect = |user: &str, host: &str, port, password: &str| {
+            (user.to_owned(), host.to_owned(), port, password.to_owned())
+        };
+        assert_eq!(read(" me@host "), expect("me", "host", 22, ""));
+        assert_eq!(read("me@host:2222"), expect("me", "host", 2222, ""));
+        assert_eq!(read("me@[::1]:2222"), expect("me", "::1", 2222, ""));
+        assert_eq!(read("me@fe80::1"), expect("me", "fe80::1", 22, ""));
+        assert_eq!(read("me:p@w%41@host"), expect("me", "host", 22, "p@w%41"));
+        assert_eq!(
+            read("SSH://a%40b:p%C4%85%@host:23/x"),
+            expect("a@b", "host", 23, "pą%")
+        );
+        for (address, problem) in [
+            ("host", Problem::User),
+            ("me@", Problem::Host),
+            ("me@host:0", Problem::Port),
+            ("https://me@host", Problem::Address),
+        ] {
+            let problems = Session::from_address(address).unwrap_err();
+            assert_eq!(problems, [problem], "{address}");
         }
     }
 

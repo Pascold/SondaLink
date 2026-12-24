@@ -166,6 +166,7 @@ exported = "Wyeksportowano do {path}. Haseł w pliku nie ma."
 export_failed = "Nie udało się wyeksportować: {error}"
 imported = "Przejęto ustawienia, dodano {count} {count:sesję|sesje|sesji}."
 import_failed = "Nie udało się zaimportować: {error}"
+problem_address = "Wpisz użytkownik@serwer, a jeśli port jest inny niż 22, dodaj na końcu :port."
 
 [connect]
 title = "Łączenie: {name}"

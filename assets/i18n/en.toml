@@ -166,6 +166,7 @@ exported = "Exported to {path}. Passwords are not in the file."
 export_failed = "Could not export: {error}"
 imported = "Settings taken over, {count} {count:session|sessions} added."
 import_failed = "Could not import: {error}"
+problem_address = "Enter user@server, with :port at the end if it is not 22."
 
 [connect]
 title = "Connection: {name}"
