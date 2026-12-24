@@ -1,32 +1,217 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { House, PanelLeftOpen, ScrollText } from "lucide-react";
 import { useEffect, useState } from "react";
+import { usePanelRef } from "react-resizable-panels";
 
-import logo from "../../../assets/icon/sondalink.svg";
-import { api, type AppInfo } from "@/lib/api";
-import { followSystemTheme } from "@/lib/theme";
+import { AboutDialog } from "@/components/shell/AboutDialog";
+import { ErrorBoundary } from "@/components/shell/ErrorBoundary";
+import { LogTab } from "@/components/shell/LogTab";
+import { MenuBar } from "@/components/shell/MenuBar";
+import { SettingsDialog } from "@/components/shell/SettingsDialog";
+import { Sidebar } from "@/components/shell/Sidebar";
+import { StartTab } from "@/components/shell/StartTab";
+import { StatusBar } from "@/components/shell/StatusBar";
+import { TabBar, type TabInfo } from "@/components/shell/TabBar";
+import { Button } from "@/components/ui/button";
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+import { useShortcuts } from "@/hooks/useShortcuts";
+import { api, type Startup } from "@/lib/api";
+import { type I18n, I18nContext, makeI18n } from "@/lib/i18n";
+import { keymapOf, useKeymap, useKeysLabels, withKeys } from "@/lib/keymap";
+import { applyTheme } from "@/lib/theme";
+import { useApp } from "@/stores/app";
+import { settingsSaved, useSettings } from "@/stores/settings";
+import { type Tab, useTabs } from "@/stores/tabs";
+
+const SIDEBAR_KEY = "sondalink.sidebar";
+/** Narrowest and widest side panel, and the narrowest main area. */
+const SIDEBAR_WIDTHS = [180, 480] as const;
+const MAIN_WIDTH = 320;
+
+interface SidebarState {
+  width: number;
+  collapsed: boolean;
+}
+
+/** Width and visibility of the side panel, kept by the web view. */
+function loadSidebar(): SidebarState {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SIDEBAR_KEY) ?? "null");
+    if (typeof saved?.width === "number") {
+      const [min, max] = SIDEBAR_WIDTHS;
+      return { width: Math.min(max, Math.max(min, saved.width)), collapsed: saved.collapsed === true };
+    }
+  } catch {
+    // A broken value only loses the width.
+  }
+  return { width: 240, collapsed: false };
+}
+
+function saveSidebar(state: SidebarState) {
+  try {
+    localStorage.setItem(SIDEBAR_KEY, JSON.stringify(state));
+  } catch {
+    // Not keeping the width is fine.
+  }
+}
 
 export function App() {
-  const [info, setInfo] = useState<AppInfo | null>(null);
+  const [startup, setStartup] = useState<Startup | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
-    api.appInfo().then(setInfo, (error) => setFailed(String(error)));
-  }, []);
-  // The window starts hidden and is shown with the right theme, so it never
-  // flashes white.
-  useEffect(() => {
-    const stop = followSystemTheme();
-    getCurrentWindow()
-      .show()
-      .catch(() => {});
-    return stop;
+    api.startup().then(
+      (reply) => {
+        useSettings.setState({
+          settings: reply.settings,
+          i18n: makeI18n(reply.texts.language, reply.texts.texts),
+        });
+        useKeymap.getState().set(keymapOf(reply.settings.shortcuts));
+        useApp.setState({ notice: reply.notice });
+        setStartup(reply);
+      },
+      (error) => {
+        setFailed(String(error));
+        // Otherwise nothing would ever show the hidden window.
+        getCurrentWindow().show().catch(() => {});
+      },
+    );
   }, []);
   if (failed) return <p className="selectable p-6 text-destructive">{failed}</p>;
-  if (!info) return null;
-  return (
-    <main className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
-      <img src={logo} alt="" className="size-20" draggable={false} />
-      <h1 className="text-2xl font-semibold tracking-tight">{info.name}</h1>
-      <p className="text-xs text-muted-foreground tabular-nums">v{info.version}</p>
-    </main>
+  if (!startup) return null;
+  return <Shell startup={startup} />;
+}
+
+function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
+  const i18n = useSettings((s) => s.i18n);
+  const theme = useSettings((s) => s.settings.theme);
+  const keys = useKeysLabels();
+  const { tabs, active, activate, open, close, step } = useTabs();
+  const activeTab = tabs.find((tab) => tab.id === active);
+
+  // The window starts hidden and is shown with the right theme, so it never
+  // flashes white.
+  useEffect(() => applyTheme(theme), [theme]);
+  useEffect(() => {
+    getCurrentWindow().show().catch(() => {});
+  }, []);
+  useEffect(() => {
+    document.documentElement.lang = i18n.language;
+  }, [i18n.language]);
+
+  const sidebarRef = usePanelRef();
+  const [sidebar] = useState(loadSidebar);
+  const [collapsed, setCollapsed] = useState(sidebar.collapsed);
+  const toggleSidebar = () => {
+    if (sidebarRef.current?.isCollapsed()) sidebarRef.current.expand();
+    else sidebarRef.current?.collapse();
+  };
+  useEffect(() => {
+    if (sidebar.collapsed) sidebarRef.current?.collapse();
+  }, [sidebar.collapsed, sidebarRef]);
+
+  const closeActive = () => active && close(active);
+  const quit = () => {
+    void settingsSaved().then(() => getCurrentWindow().close());
+  };
+  useShortcuts(
+    {
+      "tab.new": () => open("start"),
+      "tab.close": closeActive,
+      "tab.next": () => step(1),
+      "tab.previous": () => step(-1),
+      "sidebar.toggle": toggleSidebar,
+      "settings.open": () => useApp.setState({ settingsPage: "general" }),
+      "log.open": () => open("log"),
+      "app.quit": quit,
+    },
+    // Ctrl+1 to Ctrl+8 choose a tab, Ctrl+9 the last one, as in browsers.
+    (digit) => {
+      const tab = digit === 9 ? tabs.at(-1) : tabs[digit - 1];
+      if (tab) activate(tab.id);
+    },
   );
+
+  const showSidebar = withKeys(i18n.t("shell.toggle_sidebar"), keys("sidebar.toggle"));
+  return (
+    <I18nContext.Provider value={i18n}>
+      <div className="flex h-full flex-col">
+        <MenuBar onCloseTab={closeActive} onToggleSidebar={toggleSidebar} onQuit={quit} />
+        <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
+          <ResizablePanel
+            panelRef={sidebarRef}
+            defaultSize={sidebar.width}
+            minSize={SIDEBAR_WIDTHS[0]}
+            maxSize={SIDEBAR_WIDTHS[1]}
+            collapsible
+            collapsedSize={0}
+            // The side panel keeps its width when the window changes its own.
+            groupResizeBehavior="preserve-pixel-size"
+            onResize={({ inPixels }) => {
+              const collapsed = inPixels === 0;
+              setCollapsed(collapsed);
+              // A window without room for both hides the panel by itself;
+              // that is not the choice of the user.
+              if (window.innerWidth < SIDEBAR_WIDTHS[0] + MAIN_WIDTH) return;
+              saveSidebar({ width: collapsed ? loadSidebar().width : inPixels, collapsed });
+            }}
+          >
+            <Sidebar onCollapse={toggleSidebar} />
+          </ResizablePanel>
+          <ResizableHandle />
+          <ResizablePanel minSize={MAIN_WIDTH}>
+            <main className="flex h-full min-w-0 flex-col">
+              <TabBar
+                tabs={tabs.map((tab) => describeTab(tab, i18n))}
+                active={active}
+                onSelect={activate}
+                onClose={close}
+                onNew={() => open("start")}
+                leading={
+                  collapsed && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="m-1 size-7"
+                      title={showSidebar}
+                      aria-label={showSidebar}
+                      onClick={toggleSidebar}
+                    >
+                      <PanelLeftOpen className="size-4" />
+                    </Button>
+                  )
+                }
+              />
+              <div
+                id="tab-panel"
+                role="tabpanel"
+                aria-labelledby={active ? `tab-${active}` : undefined}
+                className="min-h-0 flex-1"
+              >
+                {activeTab ? (
+                  <ErrorBoundary key={activeTab.id}>
+                    {activeTab.kind === "start" ? <StartTab app={app} /> : <LogTab />}
+                  </ErrorBoundary>
+                ) : (
+                  <div className="grid h-full place-items-center text-muted-foreground">{i18n.t("shell.no_tabs")}</div>
+                )}
+              </div>
+            </main>
+          </ResizablePanel>
+        </ResizablePanelGroup>
+        <StatusBar app={app} />
+      </div>
+      <SettingsDialog dataFolder={dataFolder} />
+      <AboutDialog app={app} />
+    </I18nContext.Provider>
+  );
+}
+
+function describeTab({ id, kind }: Tab, { t }: I18n): TabInfo {
+  const icon = "size-3.5 shrink-0";
+  switch (kind) {
+    case "start":
+      return { id, title: t("shell.start_tab"), icon: <House className={icon} /> };
+    case "log":
+      return { id, title: t("shell.log_tab"), icon: <ScrollText className={icon} /> };
+  }
 }

@@ -1,0 +1,119 @@
+import {
+  Menubar,
+  MenubarContent,
+  MenubarItem,
+  MenubarMenu,
+  MenubarRadioGroup,
+  MenubarRadioItem,
+  MenubarSeparator,
+  MenubarShortcut,
+  MenubarSub,
+  MenubarSubContent,
+  MenubarSubTrigger,
+  MenubarTrigger,
+} from "@/components/ui/menubar";
+import type { Language, Theme } from "@/lib/api";
+import { LANGUAGE_NAMES, useI18n } from "@/lib/i18n";
+import { useKeysLabels } from "@/lib/keymap";
+import { openOutside, useApp } from "@/stores/app";
+import { changeSettings, useSettings } from "@/stores/settings";
+import { useTabs } from "@/stores/tabs";
+
+interface Props {
+  onCloseTab: () => void;
+  onToggleSidebar: () => void;
+  onQuit: () => void;
+}
+
+const THEMES: Theme[] = ["system", "dark", "light"];
+const LANGUAGES: Language[] = ["en", "pl"];
+const TRIGGER = "px-2 py-0.5 text-[13px]";
+
+/** The menu at the top of the window. */
+export function MenuBar({ onCloseTab, onToggleSidebar, onQuit }: Props) {
+  const { t } = useI18n();
+  const keys = useKeysLabels();
+  const { theme, language } = useSettings((s) => s.settings);
+  const noTab = useTabs((s) => s.active === null);
+  const open = useTabs((s) => s.open);
+  return (
+    <Menubar className="h-8 shrink-0 rounded-none border-x-0 border-t-0 bg-sidebar px-1.5 shadow-none">
+      <MenubarMenu>
+        <MenubarTrigger className={TRIGGER}>{t("menu.file")}</MenubarTrigger>
+        <MenubarContent>
+          <MenubarItem onSelect={() => open("start")}>
+            {t("menu.new_tab")}
+            <MenubarShortcut>{keys("tab.new")}</MenubarShortcut>
+          </MenubarItem>
+          <MenubarItem disabled={noTab} onSelect={onCloseTab}>
+            {t("menu.close_tab")}
+            <MenubarShortcut>{keys("tab.close")}</MenubarShortcut>
+          </MenubarItem>
+          <MenubarSeparator />
+          <MenubarItem onSelect={() => useApp.setState({ settingsPage: "general" })}>
+            {t("menu.settings")}
+            <MenubarShortcut>{keys("settings.open")}</MenubarShortcut>
+          </MenubarItem>
+          <MenubarSeparator />
+          <MenubarItem onSelect={onQuit}>
+            {t("menu.quit")}
+            <MenubarShortcut>{keys("app.quit")}</MenubarShortcut>
+          </MenubarItem>
+        </MenubarContent>
+      </MenubarMenu>
+
+      <MenubarMenu>
+        <MenubarTrigger className={TRIGGER}>{t("menu.view")}</MenubarTrigger>
+        <MenubarContent>
+          <MenubarItem onSelect={onToggleSidebar}>
+            {t("menu.sidebar")}
+            <MenubarShortcut>{keys("sidebar.toggle")}</MenubarShortcut>
+          </MenubarItem>
+          <MenubarSeparator />
+          <MenubarSub>
+            <MenubarSubTrigger>{t("menu.theme")}</MenubarSubTrigger>
+            <MenubarSubContent>
+              <MenubarRadioGroup value={theme} onValueChange={(v) => changeSettings({ theme: v as Theme })}>
+                {THEMES.map((value) => (
+                  <MenubarRadioItem key={value} value={value}>
+                    {t(`theme.${value}`)}
+                  </MenubarRadioItem>
+                ))}
+              </MenubarRadioGroup>
+            </MenubarSubContent>
+          </MenubarSub>
+          <MenubarSub>
+            <MenubarSubTrigger>{t("menu.language")}</MenubarSubTrigger>
+            <MenubarSubContent>
+              <MenubarRadioGroup
+                value={language ?? "system"}
+                onValueChange={(v) => changeSettings({ language: v === "system" ? null : (v as Language) })}
+              >
+                <MenubarRadioItem value="system">{t("language.system")}</MenubarRadioItem>
+                {LANGUAGES.map((value) => (
+                  <MenubarRadioItem key={value} value={value}>
+                    {LANGUAGE_NAMES[value]}
+                  </MenubarRadioItem>
+                ))}
+              </MenubarRadioGroup>
+            </MenubarSubContent>
+          </MenubarSub>
+        </MenubarContent>
+      </MenubarMenu>
+
+      <MenubarMenu>
+        <MenubarTrigger className={TRIGGER}>{t("menu.help")}</MenubarTrigger>
+        <MenubarContent>
+          <MenubarItem onSelect={() => openOutside("repository")}>{t("menu.repository")}</MenubarItem>
+          <MenubarItem onSelect={() => openOutside("issues")}>{t("menu.report_bug")}</MenubarItem>
+          <MenubarItem onSelect={() => open("log")}>
+            {t("menu.log")}
+            <MenubarShortcut>{keys("log.open")}</MenubarShortcut>
+          </MenubarItem>
+          <MenubarSeparator />
+          <MenubarItem onSelect={() => useApp.setState({ aboutOpen: true })}>{t("menu.about")}</MenubarItem>
+        </MenubarContent>
+      </MenubarMenu>
+    </Menubar>
+  );
+}

@@ -123,6 +123,7 @@ fn form<'a>(number: &str, forms: &'a str) -> &'a str {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
+    use std::path::Path;
 
     use super::*;
 
@@ -191,5 +192,47 @@ mod tests {
         assert_eq!(text(Language::Pl, "menu.file", &[]), "Plik");
         assert_eq!(text(Language::En, "menu.file", &[]), "File");
         assert_eq!(text(Language::Pl, "no.such.key", &[]), "no.such.key");
+    }
+
+    /// Every key the user interface names in its code has a text.
+    #[test]
+    fn the_user_interface_only_uses_known_keys() {
+        fn sources(dir: &Path, out: &mut Vec<String>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    sources(&path, out);
+                } else if path.extension().is_some_and(|e| e == "ts" || e == "tsx") {
+                    out.push(std::fs::read_to_string(path).unwrap());
+                }
+            }
+        }
+        let mut code = Vec::new();
+        let ui = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/src");
+        sources(&ui, &mut code);
+        let en = texts(Language::En);
+        let mut checked = 0;
+        for text in &code {
+            // `t("key")`, `tf("key", …)`, `label: "key"` and `key: "key"`.
+            for start in ["t(\"", "tf(\"", "label: \"", "key: \""] {
+                for part in text.split(start).skip(1) {
+                    let key = part.split('"').next().unwrap_or_default();
+                    if key.contains('.') && !key.contains(['/', ' ']) {
+                        assert!(en.contains_key(key), "no text for {key}");
+                        checked += 1;
+                    }
+                }
+            }
+            // The commands of keymap.ts: `{ id: "tab.new", keys: … }`.
+            for part in text.split("{ id: \"").skip(1) {
+                let id = part.split('"').next().unwrap_or_default();
+                if part.starts_with(&format!("{id}\", keys:")) {
+                    let key = format!("shortcuts.{}", id.replace('.', "_"));
+                    assert!(en.contains_key(&key), "no text for {key}");
+                    checked += 1;
+                }
+            }
+        }
+        assert!(checked > 40, "only {checked} keys were found");
     }
 }
