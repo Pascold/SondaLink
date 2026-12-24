@@ -2,9 +2,11 @@
 //! network protocol. The protocols live in crates of their own, which
 //! depend on this one.
 
+pub mod config;
 pub mod log;
 pub mod paths;
 pub mod private;
+pub mod window;
 
 /// Name of the application, as shown to the user.
 pub const APP_NAME: &str = "SondaLink";
