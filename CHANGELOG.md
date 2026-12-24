@@ -33,7 +33,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Safeguards in terminals: pasting several lines asks when the shell would
   run them at once, links open only `http` and `https` pages, and programs on
   the server cannot write to the clipboard unless allowed.
-- Quick connection on the start tab to `user@server:port` or `ssh://`.
+- Files of a server over SFTP: in a panel beside the terminal, on the same
+  connection, or in a tab next to the files of this computer. Folders of
+  any size, sorting, a filter, a path to click or type, back and forward,
+  hidden files and bookmarks, all of it with the keyboard too.
+- New folders, files and symbolic links, renaming, permissions with
+  checkboxes or a number, and deleting. Deleting asks first and counts what
+  goes. It never follows symbolic links, and files of this computer go to
+  the trash of the system.
+- File names that are not valid UTF-8 stay as they are on the server.
+  Characters that could disguise a name are shown as a sign.
+- The file panel can go to the folder of the terminal and follow it, when
+  the shell reports it (OSC 7).
+- Quick connection on the start tab to `user@server:port`, `ssh://` or
+  `sftp://` with a folder.
 - Host keys are shown before they are trusted. A changed key is refused,
   with both fingerprints.
 - The licenses of the libraries in *Help → About SondaLink*.

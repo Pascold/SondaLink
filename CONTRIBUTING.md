@@ -47,7 +47,8 @@ that ships no license file: put the one of its repository into
 
 Some tests are ignored because they need more than the source code: an
 OpenSSH server in a container, the password store of the system, or, on
-Windows, the pipe of the SSH agent, which must be free. The servers of the
+Windows, the pipe of the SSH agent, which must be free, or the Recycle Bin,
+where one small file is left. The servers of the
 container listen on `127.0.0.1` only, ports 2201 to 2203, for the user `me`
 with the password `pw`:
 

@@ -24,7 +24,8 @@ transfer queue that keeps going while you work. It needs no installer: its
 window uses the web view the system already has.
 
 > **SondaLink is in early development.** There is no release yet. It
-> saves servers and opens SSH terminals, but has no file panels yet. The features below are the plan for version 0.1.0; the
+> saves servers, opens SSH terminals and manages files over SFTP, but does not
+> transfer files yet. The features below are the plan for version 0.1.0; the
 > [Roadmap](#roadmap) shows which parts are done.
 
 ## Features
@@ -51,7 +52,7 @@ Planned for version 0.1.0:
 | Protocol | Status |
 |---|---|
 | SSH (terminal, tunnels) | The terminal works, tunnels are planned for 0.1.0 |
-| SFTP | Planned for 0.1.0 |
+| SFTP | Browsing and changing files works, transfers are planned for 0.1.0 |
 | FTPS (explicit and implicit TLS) | Planned for 0.1.0 |
 | FTP | Planned for 0.1.0, with a warning: the password is not encrypted |
 
@@ -103,13 +104,28 @@ It opens where it was closed. This section grows with the
 
 - **Sessions** are the saved servers in the side panel, in folders and with
   search. *File → New session* adds one. A double click or `Enter` opens a
-  terminal, `F2` edits, `Delete` deletes; the rest is in the menu of the
-  right mouse button.
+  terminal, `Shift+Enter` the files, `F2` edits, `Delete` deletes; the rest
+  is in the menu of the right mouse button.
 - **Quick connection** on the start tab opens a terminal on `user@server`,
-  `user@server:port` or `ssh://user@server` without saving it.
+  `user@server:port` or `ssh://user@server` without saving it, and the files
+  for `sftp://user@server/folder`.
 - **Terminals** open in tabs. *Terminal → Split* puts a second one beside the
   first, on the same connection, so you log in only once. When the
   connection is lost the screen stays, and `Enter` connects again.
+- **Files** of the server are beside its terminal, on the same connection
+  (`Ctrl+Shift+E` hides them). *Open files* in the menu of a session opens a
+  tab with this computer on the left and the server on the right. Files are
+  not transferred yet.
+  - `Enter` opens a folder, `Backspace` goes up, `Alt+←` and `Alt+→` go back
+    and forward, `F5` refreshes, `F2` renames, `Delete` deletes. `Ctrl+L`
+    types a path, `Ctrl+F` filters, letters jump to a name.
+  - Files of the server are deleted for good, those of this computer go to
+    the trash. SondaLink always asks and says how much it is.
+  - The star keeps bookmarks: with the session for a server, in the settings
+    for this computer.
+  - *Go to the folder of the terminal* needs a shell that reports its folder.
+    If yours does not, SondaLink shows the line that sets it up; it never runs
+    it by itself.
 - **Copy and paste** with `Ctrl+Shift+C` and `Ctrl+Shift+V` or the right mouse
   button; in a program that uses the mouse, hold `Shift`. SondaLink asks
   before it pastes several lines that the shell would run at once.
@@ -141,6 +157,7 @@ It opens where it was closed. This section grows with the
 | `Ctrl+Shift+C`, `Ctrl+Shift+V` | Copy from the terminal, paste into it |
 | `Ctrl+Shift+F` | Find in the terminal |
 | `Ctrl+Shift+D`, `Ctrl+Shift+O` | Split the terminal, go to the other one |
+| `Ctrl+Shift+E` | Show or hide the files beside the terminal |
 | `Ctrl+Shift+B` | Show or hide the side panel |
 | `Ctrl+,` | Settings |
 | `Ctrl+Shift+Q` | Quit |
@@ -157,7 +174,7 @@ On macOS it is `Cmd` instead of `Ctrl`.
 
 | File | Contents |
 |---|---|
-| `config.toml` | Settings and sessions, without passwords |
+| `config.toml` | Settings, sessions and bookmarks, without passwords |
 | `config.toml.bak` | A copy of settings that could not be read |
 | `known_hosts.toml` | The servers you trust, with the fingerprints of their keys |
 | `window.toml` | Size and position of the window |
@@ -170,8 +187,9 @@ Passwords are in the store of the system, as `SondaLink` entries: in the
 Windows Credential Manager, the macOS Keychain or the Secret Service on
 Linux. Deleting a session deletes its password too.
 
-The web view keeps a folder of its own, with the width of the side panel and
-the closed session folders:
+The web view keeps a folder of its own, with the width of the side panel, the
+closed session folders, the look of the file panels and the last folder of this
+computer:
 
 | System | Web view folder |
 |---|---|
@@ -246,7 +264,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 - [x] Main window: menu, tabs, settings (language, theme)
 - [x] Session manager with passwords in the system password store, SSH login
 - [x] Terminal
-- [ ] SFTP files in two panels and next to the terminal
+- [x] SFTP files in two panels and next to the terminal
 - [ ] Transfer engine and queue
 - [ ] FTP and FTPS
 - [ ] Editing files on the server, tunnels, jump host, folder comparison

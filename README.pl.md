@@ -24,8 +24,8 @@ która działa dalej, gdy pracujesz. Nie potrzebuje instalatora: jej okno
 korzysta z web view, który system już ma.
 
 > **SondaLink jest na wczesnym etapie prac.** Nie ma jeszcze wydania,
-> a program zapisuje serwery i otwiera terminale SSH, ale nie ma jeszcze
-> paneli plików. Funkcje poniżej to plan wersji 0.1.0;
+> a program zapisuje serwery, otwiera terminale SSH i zarządza plikami przez
+> SFTP, ale jeszcze ich nie przesyła. Funkcje poniżej to plan wersji 0.1.0;
 > [Plany](#plany) pokazują, co jest gotowe.
 
 ## Funkcje
@@ -54,7 +54,7 @@ Planowane w wersji 0.1.0:
 | Protokół | Stan |
 |---|---|
 | SSH (terminal, tunele) | Działa terminal, tunele planowane w 0.1.0 |
-| SFTP | Planowany w 0.1.0 |
+| SFTP | Działa przeglądanie i zmienianie plików, przesyłanie planowane w 0.1.0 |
 | FTPS (jawny i niejawny TLS) | Planowany w 0.1.0 |
 | FTP | Planowany w 0.1.0, z ostrzeżeniem: hasło nie jest szyfrowane |
 
@@ -106,14 +106,29 @@ gdzie zostało zamknięte. Ta sekcja będzie rosła razem z [planami](#plany).
 
 - **Sesje** to zapisane serwery w panelu bocznym, w folderach i z
   wyszukiwaniem. Nową doda *Plik → Nowa sesja*. Dwuklik albo `Enter`
-  otwiera terminal, `F2` edytuje, `Delete` usuwa; reszta jest w menu
-  prawego przycisku.
+  otwiera terminal, `Shift+Enter` pliki, `F2` edytuje, `Delete` usuwa;
+  reszta jest w menu prawego przycisku.
 - **Szybkie połączenie** na karcie startowej otwiera terminal na
   `użytkownik@serwer`, `użytkownik@serwer:port` albo
-  `ssh://użytkownik@serwer` bez zapisywania sesji.
+  `ssh://użytkownik@serwer` bez zapisywania sesji, a dla
+  `sftp://użytkownik@serwer/folder` same pliki.
 - **Terminale** otwierają się w kartach. *Terminal → Podziel* stawia obok
   drugi, na tym samym połączeniu, więc logujesz się raz. Po zerwaniu
   połączenia ekran zostaje, a `Enter` łączy ponownie.
+- **Pliki** serwera są obok jego terminala, na tym samym połączeniu
+  (`Ctrl+Shift+E` je chowa). *Otwórz pliki* w menu sesji otwiera kartę z tym
+  komputerem po lewej i serwerem po prawej. Pliki nie są jeszcze przesyłane.
+  - `Enter` otwiera folder, `Backspace` idzie wyżej, `Alt+←` i `Alt+→`
+    wstecz i dalej, `F5` odświeża, `F2` zmienia nazwę, `Delete` usuwa.
+    `Ctrl+L` pozwala wpisać ścieżkę, `Ctrl+F` filtruje, litery przechodzą do
+    nazwy.
+  - Pliki serwera są usuwane trwale, a pliki tego komputera trafiają do
+    Kosza. SondaLink zawsze pyta i podaje, ile tego jest.
+  - Gwiazdka to zakładki: dla serwera zapisują się w sesji, dla tego
+    komputera w ustawieniach.
+  - *Idź do folderu terminala* wymaga powłoki, która podaje swój folder. Jeśli
+    Twoja tego nie robi, SondaLink pokaże linię, która to ustawia; nigdy nie
+    uruchamia jej sam.
 - **Kopiowanie i wklejanie**: `Ctrl+Shift+C` i `Ctrl+Shift+V` albo prawy
   przycisk myszy; w programie, który używa myszy, przytrzymaj `Shift`.
   SondaLink pyta przed wklejeniem kilku wierszy, które powłoka uruchomiłaby
@@ -146,6 +161,7 @@ gdzie zostało zamknięte. Ta sekcja będzie rosła razem z [planami](#plany).
 | `Ctrl+Shift+C`, `Ctrl+Shift+V` | Kopiuj z terminala, wklej do niego |
 | `Ctrl+Shift+F` | Znajdź w terminalu |
 | `Ctrl+Shift+D`, `Ctrl+Shift+O` | Podziel terminal, przejdź do drugiego |
+| `Ctrl+Shift+E` | Pokaż lub ukryj pliki obok terminala |
 | `Ctrl+Shift+B` | Pokaż lub ukryj panel boczny |
 | `Ctrl+,` | Ustawienia |
 | `Ctrl+Shift+Q` | Zakończ |
@@ -162,7 +178,7 @@ Na macOS zamiast `Ctrl` jest `Cmd`.
 
 | Plik | Zawartość |
 |---|---|
-| `config.toml` | Ustawienia i sesje, bez haseł |
+| `config.toml` | Ustawienia, sesje i zakładki, bez haseł |
 | `config.toml.bak` | Kopia ustawień, których nie udało się odczytać |
 | `known_hosts.toml` | Serwery, którym ufasz, z odciskami kluczy |
 | `window.toml` | Rozmiar i położenie okna |
@@ -175,8 +191,8 @@ Hasła są w magazynie systemu, jako wpisy `SondaLink`: w Menedżerze
 poświadczeń Windows, w pęku kluczy macOS albo w Secret Service na Linuksie.
 Usunięcie sesji usuwa też jej hasło.
 
-Web view ma własny folder, w nim szerokość panelu bocznego i zwinięte
-foldery sesji:
+Web view ma własny folder, w nim szerokość panelu bocznego, zwinięte foldery
+sesji, wygląd paneli plików i ostatni folder tego komputera:
 
 | System | Folder web view |
 |---|---|
@@ -251,7 +267,7 @@ kontenerze. Zobacz [CONTRIBUTING.md](CONTRIBUTING.md).
 - [x] Główne okno: menu, karty, ustawienia (język, motyw)
 - [x] Menedżer sesji z hasłami w systemowym magazynie haseł, logowanie SSH
 - [x] Terminal
-- [ ] Pliki SFTP w dwóch panelach i obok terminala
+- [x] Pliki SFTP w dwóch panelach i obok terminala
 - [ ] Silnik przesyłania i kolejka
 - [ ] FTP i FTPS
 - [ ] Edycja plików na serwerze, tunele, host pośredni, porównywanie folderów
