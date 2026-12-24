@@ -2,8 +2,18 @@
 //! network protocol. The protocols live in crates of their own, which
 //! depend on this one.
 
+pub mod log;
+pub mod paths;
+pub mod private;
+
 /// Name of the application, as shown to the user.
 pub const APP_NAME: &str = "SondaLink";
 
 /// The version SondaLink is built as.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Who made SondaLink, for the About window.
+pub const AUTHOR: &str = "Pascal Walski (Pascold)";
+
+/// Project page.
+pub const REPOSITORY_URL: &str = env!("CARGO_PKG_REPOSITORY");
