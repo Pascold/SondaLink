@@ -7,7 +7,7 @@ import { api, type Outside } from "@/lib/api";
  *  side already translated. It is about a problem unless `info` is set. */
 export type AppNotice = { key: string; args: Record<string, string>; info?: boolean } | { text: string };
 
-export type SettingsPage = "general" | "shortcuts";
+export type SettingsPage = "general" | "terminal" | "shortcuts";
 
 interface AppStore {
   notice: AppNotice | null;

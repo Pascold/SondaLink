@@ -1,11 +1,20 @@
 // The settings in use. A change applies at once and is saved behind it.
 import { create } from "zustand";
 
-import { api, type Settings } from "@/lib/api";
+import { api, type Settings, type TerminalSettings } from "@/lib/api";
 import { type I18n, makeI18n } from "@/lib/i18n";
 import { keymapOf, useKeymap } from "@/lib/keymap";
 
 import { useApp } from "./app";
+
+/** Until the saved ones are there. */
+const DEFAULT_TERMINAL: TerminalSettings = {
+  font: "",
+  fontSize: 14,
+  scheme: "auto",
+  scrollback: 10_000,
+  serverClipboard: false,
+};
 
 interface SettingsStore {
   settings: Settings;
@@ -13,7 +22,7 @@ interface SettingsStore {
 }
 
 export const useSettings = create<SettingsStore>(() => ({
-  settings: { language: null, theme: "system", shortcuts: {} },
+  settings: { language: null, theme: "system", shortcuts: {}, terminal: DEFAULT_TERMINAL },
   i18n: makeI18n("en", {}),
 }));
 

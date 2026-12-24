@@ -1,15 +1,18 @@
 import { Keyboard, Plus, Settings } from "lucide-react";
+import { type FormEvent, useState } from "react";
 
 import logo from "../../../../assets/icon/sondalink.svg";
 import { Button } from "@/components/ui/button";
 import type { AppInfo } from "@/lib/api";
+import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n";
 import { type CommandId, commandLabelKey, useKeysLabels } from "@/lib/keymap";
 import { type SettingsPage, useApp } from "@/stores/app";
 import { newSession } from "@/stores/sessions";
+import { openAddress } from "@/stores/terminals";
 
 /** The shortcuts the start tab lists. */
-const LISTED: CommandId[] = ["session.new", "tab.new", "tab.close", "tab.next", "sidebar.toggle", "settings.open"];
+const LISTED: CommandId[] = ["session.new", "tab.close", "tab.next", "terminal.split", "sidebar.toggle", "settings.open"];
 
 export function StartTab({ app }: { app: AppInfo }) {
   const { t } = useI18n();
@@ -22,7 +25,8 @@ export function StartTab({ app }: { app: AppInfo }) {
         <h1 className="text-2xl font-semibold tracking-tight">{app.name}</h1>
         <p className="max-w-md text-muted-foreground">{t("start.tagline")}</p>
         <p className="max-w-md text-xs text-muted-foreground">{t("start.early")}</p>
-        <Button className="mt-2" onClick={() => newSession()}>
+        <QuickConnection />
+        <Button variant="outline" size="sm" onClick={() => newSession()}>
           <Plus />
           {t("session.new")}
         </Button>
@@ -51,5 +55,48 @@ export function StartTab({ app }: { app: AppInfo }) {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Opens a terminal on a server that is not saved. */
+function QuickConnection() {
+  const { t } = useI18n();
+  const [address, setAddress] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const connect = async (event: FormEvent) => {
+    event.preventDefault();
+    const error = await openAddress(address);
+    if (!error) setAddress("");
+    setProblem(error && (error.kind === "invalid" ? t(error.problems[0]) : error.message));
+  };
+  return (
+    <form onSubmit={(e) => void connect(e)} className="mt-3 w-full max-w-md text-left">
+      <label htmlFor="quick-address" className="mb-1.5 block text-xs font-medium">
+        {t("start.quick")}
+      </label>
+      <div className="flex gap-2">
+        <Input
+          id="quick-address"
+          value={address}
+          onChange={(e) => {
+            setAddress(e.target.value);
+            setProblem(null);
+          }}
+          placeholder={t("start.quick_hint")}
+          aria-invalid={problem !== null}
+          spellCheck={false}
+          autoComplete="off"
+          autoCapitalize="off"
+        />
+        <Button type="submit" disabled={!address.trim()}>
+          {t("start.quick_connect")}
+        </Button>
+      </div>
+      {problem && (
+        <p role="alert" className="mt-1.5 text-xs text-destructive">
+          {problem}
+        </p>
+      )}
+    </form>
   );
 }

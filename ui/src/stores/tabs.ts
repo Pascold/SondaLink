@@ -2,19 +2,33 @@
 import { create } from "zustand";
 
 /** The start tab and the program log; each is open at most once. */
-export type TabKind = "start" | "log";
+export type PageKind = "start" | "log";
 
-export interface Tab {
-  id: string;
-  kind: TabKind;
-}
+export type Tab =
+  | { id: string; kind: PageKind }
+  | {
+      id: string;
+      kind: "terminal";
+      title: string;
+      /** One terminal, or two beside each other. */
+      panes: string[];
+      direction?: "horizontal" | "vertical";
+      /** The pane that has the keyboard, or had it last. */
+      focused: string;
+    };
+
+type TerminalTab = Extract<Tab, { kind: "terminal" }>;
 
 interface TabsStore {
   tabs: Tab[];
   active: string | null;
   activate: (id: string) => void;
-  /** Shows the tab of `kind`, opening it if it is not there. */
-  open: (kind: TabKind) => void;
+  /** Shows the page `kind`, opening it if it is not there. */
+  open: (kind: PageKind) => void;
+  /** Opens a new tab and shows it. */
+  add: (tab: Tab) => void;
+  change: (id: string, change: Partial<Omit<TerminalTab, "id" | "kind">>) => void;
+  focusPane: (pane: string) => void;
   close: (id: string) => void;
   /** The next (1) or previous (-1) tab, round. */
   step: (by: 1 | -1) => void;
@@ -31,6 +45,20 @@ export const useTabs = create<TabsStore>((set) => ({
       tabs: tabs.some((tab) => tab.id === kind) ? tabs : [...tabs, { id: kind, kind }],
       active: kind,
     })),
+
+  add: (tab) => set(({ tabs }) => ({ tabs: [...tabs, tab], active: tab.id })),
+
+  change: (id, change) =>
+    set(({ tabs }) => ({
+      tabs: tabs.map((tab) => (tab.id === id && tab.kind === "terminal" ? { ...tab, ...change } : tab)),
+    })),
+
+  focusPane: (pane) =>
+    set(({ tabs }) => {
+      const tab = tabs.find((tab) => tab.kind === "terminal" && tab.panes.includes(pane));
+      if (tab?.kind !== "terminal" || tab.focused === pane) return {};
+      return { tabs: tabs.map((other) => (other === tab ? { ...tab, focused: pane } : other)) };
+    }),
 
   close: (id) =>
     set(({ tabs, active }) => {

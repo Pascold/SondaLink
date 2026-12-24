@@ -14,6 +14,7 @@ import type { Session } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { testSession } from "@/stores/connect";
+import { openSession } from "@/stores/terminals";
 import { duplicateSession, newSession, useSessions } from "@/stores/sessions";
 
 const CLOSED_KEY = "sondalink.closedFolders";
@@ -53,7 +54,7 @@ function rowsOf(sessions: Session[], closed: string[], search: string, language:
   ];
 }
 
-/** The saved sessions. Arrow keys move, Enter tests the connection, F2
+/** The saved sessions. Arrow keys move, Enter connects, F2
  *  edits, Delete deletes. */
 export function SessionList() {
   const { t, tf, language } = useI18n();
@@ -108,7 +109,7 @@ export function SessionList() {
         break;
       case "Enter":
         if (row.kind === "folder") setOpen(row.name, !row.open);
-        else testSession(row.session);
+        else openSession(row.session);
         break;
       case "F2":
         if (row.kind === "session") edit(row.session);
@@ -203,13 +204,14 @@ export function SessionList() {
                   aria-level={row.inFolder ? 2 : 1}
                   title={`${session.user}@${session.host}:${session.port}`}
                   className={cn(look, row.inFolder ? "pl-6" : "pl-2")}
-                  onDoubleClick={() => testSession(session)}
+                  onDoubleClick={() => openSession(session)}
                 >
                   <Server className="size-3.5 shrink-0 text-muted-foreground" />
                   <span className="truncate">{session.name}</span>
                 </div>
               </ContextMenuTrigger>
               <ContextMenuContent>
+                <ContextMenuItem onSelect={() => openSession(session)}>{t("session.connect")}</ContextMenuItem>
                 <ContextMenuItem onSelect={() => testSession(session)}>{t("session.test")}</ContextMenuItem>
                 <ContextMenuItem onSelect={() => edit(session)}>{t("session.edit")}</ContextMenuItem>
                 <ContextMenuItem

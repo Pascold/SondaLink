@@ -19,6 +19,7 @@ import { openOutside, useApp } from "@/stores/app";
 import { changeSettings, useSettings } from "@/stores/settings";
 import { exportConfig, importConfig, newSession } from "@/stores/sessions";
 import { useTabs } from "@/stores/tabs";
+import { split, useTerminals } from "@/stores/terminals";
 
 interface Props {
   onCloseTab: () => void;
@@ -37,6 +38,9 @@ export function MenuBar({ onCloseTab, onToggleSidebar, onQuit }: Props) {
   const { theme, language } = useSettings((s) => s.settings);
   const noTab = useTabs((s) => s.active === null);
   const open = useTabs((s) => s.open);
+  const tab = useTabs((s) => s.tabs.find((tab) => tab.id === s.active));
+  const terminal = useTerminals((s) => (tab?.kind === "terminal" ? s.panes[tab.focused] : undefined));
+  const canSplit = tab?.kind === "terminal" && tab.panes.length === 1;
   return (
     <Menubar className="h-8 shrink-0 rounded-none border-x-0 border-t-0 bg-sidebar px-1.5 shadow-none">
       <MenubarMenu>
@@ -106,6 +110,32 @@ export function MenuBar({ onCloseTab, onToggleSidebar, onQuit }: Props) {
               </MenubarRadioGroup>
             </MenubarSubContent>
           </MenubarSub>
+        </MenubarContent>
+      </MenubarMenu>
+
+      <MenubarMenu>
+        <MenubarTrigger className={TRIGGER}>{t("menu.terminal")}</MenubarTrigger>
+        <MenubarContent>
+          <MenubarItem disabled={!terminal} onSelect={() => terminal?.view.copy()}>
+            {t("terminal.copy")}
+            <MenubarShortcut>{keys("terminal.copy")}</MenubarShortcut>
+          </MenubarItem>
+          <MenubarItem disabled={!terminal} onSelect={() => terminal?.view.pasteClipboard()}>
+            {t("terminal.paste")}
+            <MenubarShortcut>{keys("terminal.paste")}</MenubarShortcut>
+          </MenubarItem>
+          <MenubarItem disabled={!terminal} onSelect={() => useTerminals.setState({ searching: terminal?.id ?? null })}>
+            {t("terminal.search")}
+            <MenubarShortcut>{keys("terminal.search")}</MenubarShortcut>
+          </MenubarItem>
+          <MenubarSeparator />
+          <MenubarItem disabled={!canSplit} onSelect={() => terminal && split(terminal.id, "horizontal")}>
+            {t("terminal.split_right")}
+            <MenubarShortcut>{keys("terminal.split")}</MenubarShortcut>
+          </MenubarItem>
+          <MenubarItem disabled={!canSplit} onSelect={() => terminal && split(terminal.id, "vertical")}>
+            {t("terminal.split_down")}
+          </MenubarItem>
         </MenubarContent>
       </MenubarMenu>
 

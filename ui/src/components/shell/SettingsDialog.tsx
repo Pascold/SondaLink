@@ -1,4 +1,4 @@
-import { Keyboard, SlidersHorizontal } from "lucide-react";
+import { Keyboard, SlidersHorizontal, SquareTerminal } from "lucide-react";
 import { useRef } from "react";
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -12,9 +12,11 @@ import { type SettingsPage, useApp } from "@/stores/app";
 import { changeSettings, useSettings } from "@/stores/settings";
 
 import { ShortcutsPage } from "./ShortcutsPage";
+import { TerminalPage } from "./TerminalPage";
 
 const PAGES: { id: SettingsPage; label: string; icon: typeof Keyboard }[] = [
   { id: "general", label: "settings.tab_general", icon: SlidersHorizontal },
+  { id: "terminal", label: "settings.tab_terminal", icon: SquareTerminal },
   { id: "shortcuts", label: "settings.tab_shortcuts", icon: Keyboard },
 ];
 
@@ -63,6 +65,11 @@ export function SettingsDialog({ dataFolder }: { dataFolder: string | null }) {
             keymap={keymapOf(settings.shortcuts)}
             onChange={(keymap) => changeSettings({ shortcuts: keymapChanges(keymap) })}
             onRecording={(on) => (recording.current = on)}
+          />
+        ) : page === "terminal" ? (
+          <TerminalPage
+            settings={settings.terminal}
+            onChange={(change) => changeSettings({ terminal: { ...settings.terminal, ...change } })}
           />
         ) : (
           <div className="grid grid-cols-[8rem_1fr] items-center gap-x-4 gap-y-3">

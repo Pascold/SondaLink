@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { api } from "@/lib/api";
 import { eventKeys } from "@/lib/keymap";
 
+import "@xterm/xterm/css/xterm.css";
 import "./index.css";
 
 // Errors nothing handled go to the program log: a release has no console.

@@ -6,6 +6,8 @@ import { usePanelRef } from "react-resizable-panels";
 import { ConnectDialog } from "@/components/sessions/ConnectDialog";
 import { DeleteSessionDialog } from "@/components/sessions/DeleteSessionDialog";
 import { SessionDialog } from "@/components/sessions/SessionDialog";
+import { TerminalDialogs } from "@/components/terminal/TerminalDialogs";
+import { TerminalMark, TerminalTab } from "@/components/terminal/TerminalTab";
 import { AboutDialog } from "@/components/shell/AboutDialog";
 import { ErrorBoundary } from "@/components/shell/ErrorBoundary";
 import { LogTab } from "@/components/shell/LogTab";
@@ -21,12 +23,14 @@ import { useShortcuts } from "@/hooks/useShortcuts";
 import { api, type Startup } from "@/lib/api";
 import { type I18n, I18nContext, makeI18n } from "@/lib/i18n";
 import { keymapOf, useKeymap, useKeysLabels, withKeys } from "@/lib/keymap";
+import { applyTerminalSettings } from "@/lib/terminal";
 import { applyTheme } from "@/lib/theme";
 import { useApp } from "@/stores/app";
 import { listenToWorker } from "@/stores/connect";
 import { loadSessions, newSession } from "@/stores/sessions";
 import { settingsSaved, useSettings } from "@/stores/settings";
 import { type Tab, useTabs } from "@/stores/tabs";
+import { activePane, closeTab, focusOtherPane, split, useTerminals } from "@/stores/terminals";
 
 const SIDEBAR_KEY = "sondalink.sidebar";
 /** Narrowest and widest side panel, and the narrowest main area. */
@@ -90,7 +94,8 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
   const i18n = useSettings((s) => s.i18n);
   const theme = useSettings((s) => s.settings.theme);
   const keys = useKeysLabels();
-  const { tabs, active, activate, open, close, step } = useTabs();
+  const terminal = useSettings((s) => s.settings.terminal);
+  const { tabs, active, activate, open, step } = useTabs();
   const activeTab = tabs.find((tab) => tab.id === active);
 
   // The window starts hidden and is shown with the right theme, so it never
@@ -102,6 +107,15 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
   useEffect(() => {
     document.documentElement.lang = i18n.language;
   }, [i18n.language]);
+
+  // Terminals take the colours of the window, also when the system changes
+  // them.
+  useEffect(() => {
+    applyTerminalSettings(terminal);
+    const observer = new MutationObserver(() => applyTerminalSettings(terminal));
+    observer.observe(document.documentElement, { attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, [terminal]);
 
   useEffect(loadSessions, []);
   useEffect(listenToWorker, []);
@@ -117,7 +131,7 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
     if (sidebar.collapsed) sidebarRef.current?.collapse();
   }, [sidebar.collapsed, sidebarRef]);
 
-  const closeActive = () => active && close(active);
+  const closeActive = () => active && closeTab(active);
   const quit = () => {
     void settingsSaved().then(() => getCurrentWindow().close());
   };
@@ -128,6 +142,14 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
       "tab.close": closeActive,
       "tab.next": () => step(1),
       "tab.previous": () => step(-1),
+      "terminal.copy": () => activePane()?.view.copy(),
+      "terminal.paste": () => activePane()?.view.pasteClipboard(),
+      "terminal.search": () => useTerminals.setState({ searching: activePane()?.id ?? null }),
+      "terminal.split": () => {
+        const pane = activePane();
+        if (pane) split(pane.id, "horizontal");
+      },
+      "terminal.other": focusOtherPane,
       "sidebar.toggle": toggleSidebar,
       "settings.open": () => useApp.setState({ settingsPage: "general" }),
       "log.open": () => open("log"),
@@ -173,7 +195,7 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
                 tabs={tabs.map((tab) => describeTab(tab, i18n))}
                 active={active}
                 onSelect={activate}
-                onClose={close}
+                onClose={closeTab}
                 onNew={() => open("start")}
                 leading={
                   collapsed && (
@@ -196,7 +218,16 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
                 aria-labelledby={active ? `tab-${active}` : undefined}
                 className="min-h-0 flex-1"
               >
-                {activeTab ? (
+                {/* Terminals go on while another tab is shown. */}
+                {tabs.map(
+                  (tab) =>
+                    tab.kind === "terminal" && (
+                      <div key={tab.id} className={tab.id === active ? "h-full" : "hidden"}>
+                        <TerminalTab tab={tab} visible={tab.id === active} />
+                      </div>
+                    ),
+                )}
+                {activeTab?.kind === "terminal" ? null : activeTab ? (
                   <ErrorBoundary key={activeTab.id}>
                     {activeTab.kind === "start" ? <StartTab app={app} /> : <LogTab />}
                   </ErrorBoundary>
@@ -213,14 +244,18 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
       <SessionDialog />
       <DeleteSessionDialog />
       <ConnectDialog />
+      <TerminalDialogs />
       <AboutDialog app={app} />
     </I18nContext.Provider>
   );
 }
 
-function describeTab({ id, kind }: Tab, { t }: I18n): TabInfo {
+function describeTab(tab: Tab, { t }: I18n): TabInfo {
+  const { id } = tab;
   const icon = "size-3.5 shrink-0";
-  switch (kind) {
+  switch (tab.kind) {
+    case "terminal":
+      return { id, title: tab.title, icon: <TerminalMark panes={tab.panes} /> };
     case "start":
       return { id, title: t("shell.start_tab"), icon: <House className={icon} /> };
     case "log":

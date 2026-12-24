@@ -1,6 +1,6 @@
 // Typed calls into the Rust side. The web view never touches the network
 // or the disk itself: everything goes through these commands.
-import { invoke } from "@tauri-apps/api/core";
+import { type Channel, invoke } from "@tauri-apps/api/core";
 
 export type Language = "en" | "pl";
 export type Theme = "dark" | "light" | "system";
@@ -12,6 +12,21 @@ export interface Settings {
   /** Keyboard shortcuts changed from their defaults, by command id; ""
    *  for none (see `lib/keymap.ts`). */
   shortcuts: Record<string, string>;
+  terminal: TerminalSettings;
+}
+
+export type Scheme = "auto" | "dark" | "light" | "contrast" | "warm";
+
+export interface TerminalSettings {
+  /** "" for the usual one. */
+  font: string;
+  /** In pixels. */
+  fontSize: number;
+  scheme: Scheme;
+  /** Lines kept above the screen. */
+  scrollback: number;
+  /** Programs on the server may write to the clipboard. */
+  serverClipboard: boolean;
 }
 
 export interface AppInfo {
@@ -139,12 +154,30 @@ export type WorkerEvent =
   | { event: "step"; request: number; step: "connecting" | "loggingIn" }
   | { event: "asked"; request: number; id: number; question: Question }
   | {
-      event: "tested";
+      event: "connected";
       request: number;
       session: string;
       result: { Ok: ServerInfo } | { Err: ConnectError };
       remembered: boolean;
-    };
+    }
+  /** An open terminal ended by itself. */
+  | { event: "closed"; request: number; ended: Ended };
+
+/** How a terminal ended. */
+export type Ended = { kind: "exited"; status: number | null } | { kind: "lost"; error: ConnectError };
+
+/** What a terminal connects to. */
+export type Place =
+  | { kind: "saved"; id: string }
+  /** Not saved; the password is "" if none was typed. */
+  | { kind: "unsaved"; session: Session; password: string }
+  /** The connection of another terminal. */
+  | { kind: "beside"; request: number };
+
+export interface TerminalSize {
+  cols: number;
+  rows: number;
+}
 
 export const api = {
   startup: () => invoke<Startup>("startup"),
@@ -166,4 +199,17 @@ export const api = {
   pickKeyFile: () => invoke<string | null>("pick_key_file"),
   exportConfig: () => invoke<string | null>("export_config"),
   importConfig: () => invoke<Imported | null>("import_config"),
+  readAddress: (address: string) => invoke<{ session: Session; password: string }>("read_address", { address }),
+  openTerminal: (request: number, place: Place, size: TerminalSize, output: Channel<ArrayBuffer>) =>
+    invoke<void>("open_terminal", { request, place, size, output }),
+  /** `binary` data has one byte in each character. */
+  terminalInput: (request: number, data: string, binary: boolean) =>
+    invoke<void>("terminal_input", { request, data, binary }),
+  terminalResize: (request: number, size: TerminalSize) => invoke<void>("terminal_resize", { request, size }),
+  terminalShown: (request: number, bytes: number) => invoke<void>("terminal_shown", { request, bytes }),
+  readClipboard: () => invoke<string>("read_clipboard"),
+  writeClipboard: (text: string) => invoke<void>("write_clipboard", { text }),
+  openLink: (url: string) => invoke<void>("open_link", { url }),
+  /** The window stays open after the question whether to close it. */
+  keepOpen: () => invoke<void>("keep_open"),
 };

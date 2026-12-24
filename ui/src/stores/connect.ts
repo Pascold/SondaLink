@@ -1,5 +1,5 @@
-// The connection test that is shown, one at a time. It runs on the Rust
-// side; its steps, questions and end come as events.
+// Connections: tests and terminals. They run on the Rust side; their
+// steps, questions and end come as events.
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 
@@ -7,6 +7,7 @@ import {
   type Answer,
   api,
   type ConnectError,
+  type Ended,
   type FormError,
   type Question,
   type ServerInfo,
@@ -20,43 +21,80 @@ import { loadSessions } from "./sessions";
 
 export type Outcome = { ok: ServerInfo } | { error: ConnectError };
 
-export interface Connecting {
+export interface Connection {
   request: number;
   name: string;
   host: string;
   port: number;
   step: "connecting" | "loggingIn";
   question: { id: number; question: Question } | null;
+  /** Whether it worked, once that is known. */
   outcome: Outcome | null;
-  /** Runs the same test again. */
-  start: (request: number) => Promise<void>;
+  /** How a terminal that was open ended. */
+  ended: Ended | null;
 }
 
-export const useConnect = create<{ current: Connecting | null }>(() => ({ current: null }));
+interface ConnectStore {
+  connections: Record<number, Connection>;
+  /** The test whose window is open. */
+  testing: number | null;
+}
+
+export const useConnect = create<ConnectStore>(() => ({ connections: {}, testing: null }));
+
+export const connectionOf = (request: number): Connection | undefined => useConnect.getState().connections[request];
 
 let lastRequest = 0;
 
-function update(request: number, change: Partial<Connecting>) {
-  const { current } = useConnect.getState();
-  // What an older test says does not matter any more.
-  if (current?.request === request) useConnect.setState({ current: { ...current, ...change } });
+/** Lists a connection that is about to start. */
+export function newConnection(server: Pick<Connection, "name" | "host" | "port">): number {
+  const request = ++lastRequest;
+  const connection: Connection = {
+    name: server.name,
+    host: server.host,
+    port: server.port,
+    request,
+    step: "connecting",
+    question: null,
+    outcome: null,
+    ended: null,
+  };
+  useConnect.setState(({ connections }) => ({ connections: { ...connections, [request]: connection } }));
+  return request;
+}
+
+export function updateConnection(request: number, change: Partial<Connection>) {
+  useConnect.setState(({ connections }) => {
+    const connection = connections[request];
+    // What a connection says that was given up does not matter any more.
+    return connection ? { connections: { ...connections, [request]: { ...connection, ...change } } } : {};
+  });
+}
+
+/** Ends a connection, whatever it is doing, and forgets it. */
+export function dropConnection(request: number) {
+  api.cancel(request).catch(() => {});
+  useConnect.setState(({ connections }) => {
+    const { [request]: _, ...rest } = connections;
+    return { connections: rest };
+  });
 }
 
 function onEvent(event: WorkerEvent) {
+  const { request } = event;
   switch (event.event) {
     case "step":
-      return update(event.request, { step: event.step });
+      return updateConnection(request, { step: event.step });
     case "asked":
-      return update(event.request, { question: { id: event.id, question: event.question } });
-    case "tested": {
+      return updateConnection(request, { question: { id: event.id, question: event.question } });
+    case "connected": {
       if (event.remembered) loadSessions();
       const { result } = event;
-      if ("Err" in result && result.Err.cancelled) return closeConnect();
-      return update(event.request, {
-        question: null,
-        outcome: "Ok" in result ? { ok: result.Ok } : { error: result.Err },
-      });
+      const outcome = "Ok" in result ? { ok: result.Ok } : { error: result.Err };
+      return updateConnection(request, { question: null, outcome });
     }
+    case "closed":
+      return updateConnection(request, { ended: event.ended });
   }
 }
 
@@ -66,68 +104,61 @@ export function listenToWorker(): () => void {
   return () => void listening.then((stop) => stop());
 }
 
-async function begin(what: Pick<Connecting, "name" | "host" | "port" | "start">) {
-  const request = ++lastRequest;
-  useConnect.setState({
-    current: { ...what, request, step: "connecting", question: null, outcome: null },
-  });
+export function answer(connection: Connection, answer: Answer) {
+  if (!connection.question) return;
+  api.answer(connection.question.id, answer).catch(() => {});
+  updateConnection(connection.request, { question: null });
+}
+
+/** Runs the last test again. */
+let again: () => Promise<void> = async () => {};
+
+async function test(server: Pick<Connection, "name" | "host" | "port">, start: (request: number) => Promise<void>) {
+  again = () => test(server, start);
+  closeTest();
+  const request = newConnection(server);
+  useConnect.setState({ testing: request });
   try {
-    await what.start(request);
+    await start(request);
   } catch (error) {
-    if (useConnect.getState().current?.request === request) useConnect.setState({ current: null });
+    closeTest();
     throw error;
   }
 }
 
 /** Tests a saved session. */
-export function testSession({ id, name, host, port }: Session) {
-  const start = async (request: number) => {
-    if (!(await api.testSession(request, id))) throw new Error(id);
-  };
-  begin({ name, host, port, start }).catch(() => loadSessions());
+export function testSession(session: Session) {
+  test(session, async (request) => {
+    if (!(await api.testSession(request, session.id))) throw new Error(session.id);
+  }).catch(() => loadSessions());
 }
 
 /** Tests a form; resolves to what is wrong with it, or `null`. */
 export async function testForm(form: SessionForm): Promise<FormError | null> {
   const { name, host } = form.session;
+  const server = { name: name.trim() || host.trim(), host: host.trim(), port: Number(form.port) };
   try {
-    await begin({
-      name: name.trim() || host.trim(),
-      host: host.trim(),
-      port: Number(form.port),
-      start: (request) => api.testForm(request, form),
-    });
+    await test(server, (request) => api.testForm(request, form));
     return null;
   } catch (error) {
     return error as FormError;
   }
 }
 
-export function retry() {
-  const { current } = useConnect.getState();
-  if (current) begin(current).catch((error) => useApp.setState({ notice: { text: String(error) } }));
-}
-
-export function answer(answer: Answer | null) {
-  const { current } = useConnect.getState();
-  if (!current?.question) return;
-  api.answer(current.question.id, answer).catch(() => {});
-  update(current.request, { question: null });
+export function retryTest() {
+  again().catch((error) => useApp.setState({ notice: { text: String(error) } }));
 }
 
 /** Closes the window of the test and ends it if it still runs. */
-export function closeConnect() {
-  const { current } = useConnect.getState();
-  if (current && !current.outcome) api.cancel(current.request).catch(() => {});
-  useConnect.setState({ current: null });
+export function closeTest() {
+  const { testing } = useConnect.getState();
+  if (testing === null) return;
+  dropConnection(testing);
+  useConnect.setState({ testing: null });
 }
 
-/** Forgets the trusted key of the server and connects again, which asks
- *  about the new one. */
-export function forgetKeyAndRetry() {
-  const { current } = useConnect.getState();
-  if (!current) return;
-  api
-    .forgetHostKey(current.host, current.port)
-    .then(retry, (error) => useApp.setState({ notice: { text: String(error) } }));
+/** Forgets the trusted key of the server, so that `then` asks about the
+ *  new one. */
+export function forgetKey({ host, port }: Connection, then: () => void) {
+  api.forgetHostKey(host, port).then(then, (error) => useApp.setState({ notice: { text: String(error) } }));
 }
