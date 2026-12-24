@@ -4,6 +4,7 @@
 
 pub mod config;
 pub mod connect;
+pub mod files;
 pub mod i18n;
 pub mod known_hosts;
 pub mod log;

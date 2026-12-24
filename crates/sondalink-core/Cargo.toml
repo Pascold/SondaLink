@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 async-trait = "0.1.92"
 directories = "6.0.0"
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 getrandom = "0.4.4"
 keyring = "4.2"
 serde = { version = "1.0.230", features = ["derive"] }
@@ -21,6 +22,9 @@ tokio = { version = "1.55.0", features = ["macros", "net", "rt-multi-thread", "s
 toml = "1.2.3"
 tracing = "0.1.45"
 zeroize = "1.9.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"
