@@ -12,8 +12,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cargo workspace with the crates `sondalink-core` (everything that is
   neither user interface nor a protocol), `sondalink-ssh` (SSH and SFTP),
   `sondalink-ftp` (FTP and FTPS) and `sondalink` (the desktop application).
-- An empty main window, built with Tauri 2, that follows the light or dark
-  theme of the system.
+- Main window, built with Tauri 2: a menu, a side panel that can be hidden,
+  tabs and a status bar. It opens with the size and position it was closed
+  with.
+- Settings for the language (English or Polish), the theme (light, dark or
+  the one of the system) and every keyboard shortcut, kept in `config.toml`.
+  A settings file that cannot be read is copied before it is replaced.
+- Program log in the window and in the data folder, which also keeps the log
+  of the run before.
+- The licenses of the libraries in *Help → About SondaLink*.
 - Application icon, embedded into the Windows executable, and a social
   preview image.
 - CI on Windows, macOS and Linux: formatting, clippy, tests, and checks of

@@ -23,9 +23,9 @@ machines: a terminal and the files of the server side by side, and a
 transfer queue that keeps going while you work. It needs no installer: its
 window uses the web view the system already has.
 
-> **SondaLink is in early development.** There is no release yet, and the
-> window is still empty. The features below are the plan for version 0.1.0;
-> the [Roadmap](#roadmap) shows which parts are done.
+> **SondaLink is in early development.** There is no release yet, and it
+> cannot connect to a server yet. The features below are the plan for version
+> 0.1.0; the [Roadmap](#roadmap) shows which parts are done.
 
 ## Features
 
@@ -97,12 +97,47 @@ gh attestation verify sondalink-vX.Y.Z-windows-x86_64.exe --repo Pascold/SondaLi
 
 ## Usage
 
-The window shows the name and the version of SondaLink. This section grows
-with the [Roadmap](#roadmap).
+The window has a menu, a side panel for the sessions, tabs and a status bar.
+It opens where it was closed. SondaLink cannot connect yet; this section
+grows with the [Roadmap](#roadmap).
+
+- **Settings** (*File → Settings*): the language, the theme (light, dark or
+  the one of the system) and every keyboard shortcut. A change applies and is
+  saved at once.
+- **Program log** (*Help → Program log*): warnings and errors since the
+  start, for bug reports. The log of the run before is kept next to it.
+
+| Shortcut | Action |
+|---|---|
+| `Ctrl+Shift+T` | Open the start tab |
+| `Ctrl+Shift+W` | Close the tab |
+| `Ctrl+Tab`, `Ctrl+Shift+Tab` | Next or previous tab |
+| `Ctrl+1` … `Ctrl+8`, `Ctrl+9` | Tab 1 to 8, the last tab |
+| `Ctrl+Shift+B` | Show or hide the side panel |
+| `Ctrl+,` | Settings |
+| `Ctrl+Shift+Q` | Quit |
+
+On macOS it is `Cmd` instead of `Ctrl`.
 
 ### Where are my files?
 
-SondaLink itself writes no files yet. The web view keeps its own folder:
+| System | Data folder |
+|---|---|
+| Windows | `%APPDATA%\SondaLink\config` |
+| macOS | `~/Library/Application Support/SondaLink` |
+| Linux | `~/.config/sondalink` |
+
+| File | Contents |
+|---|---|
+| `config.toml` | Settings |
+| `config.toml.bak` | A copy of settings that could not be read |
+| `window.toml` | Size and position of the window |
+| `sondalink.log`, `sondalink.old.log` | The log of this run and of the one before |
+
+To keep these files somewhere else, for example on a USB stick, set the
+environment variable `SONDALINK_HOME` to a folder.
+
+The web view keeps a folder of its own, with the width of the side panel:
 
 | System | Web view folder |
 |---|---|
@@ -113,7 +148,7 @@ SondaLink itself writes no files yet. The web view keeps its own folder:
 ### What SondaLink sends
 
 SondaLink has no telemetry, no account and no server of its own. It makes no
-connections yet.
+connections yet; the links in the menu open in your browser.
 
 On Windows the window is drawn by Microsoft Edge WebView2, a part of the
 system that can send
@@ -160,7 +195,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 ## Roadmap
 
 - [x] Repository, CI and release workflow
-- [ ] Main window: menu, tabs, settings (language, theme)
+- [x] Main window: menu, tabs, settings (language, theme)
 - [ ] Session manager with passwords in the system password store, SSH login
 - [ ] Terminal
 - [ ] SFTP files in two panels and next to the terminal

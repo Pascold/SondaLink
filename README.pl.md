@@ -23,9 +23,9 @@ maszynach: terminal i pliki serwera obok siebie oraz kolejka przesyłania,
 która działa dalej, gdy pracujesz. Nie potrzebuje instalatora: jej okno
 korzysta z web view, który system już ma.
 
-> **SondaLink jest na wczesnym etapie prac.** Nie ma jeszcze wydania, a okno
-> jest na razie puste. Funkcje poniżej to plan wersji 0.1.0;
-> [Plany](#plany) pokazują, co jest gotowe.
+> **SondaLink jest na wczesnym etapie prac.** Nie ma jeszcze wydania,
+> a program nie łączy się jeszcze z serwerami. Funkcje poniżej to plan wersji
+> 0.1.0; [Plany](#plany) pokazują, co jest gotowe.
 
 ## Funkcje
 
@@ -100,13 +100,48 @@ gh attestation verify sondalink-vX.Y.Z-windows-x86_64.exe --repo Pascold/SondaLi
 
 ## Użycie
 
-Okno pokazuje nazwę i wersję SondaLink. Ta sekcja będzie rosła razem z
-[planami](#plany).
+Okno ma menu, panel boczny na sesje, karty i pasek stanu. Otwiera się tam,
+gdzie zostało zamknięte. SondaLink jeszcze się nie łączy; ta sekcja będzie
+rosła razem z [planami](#plany).
+
+- **Ustawienia** (*Plik → Ustawienia*): język, motyw (jasny, ciemny albo
+  systemowy) i wszystkie skróty klawiszowe. Zmiana działa i zapisuje się od
+  razu.
+- **Dziennik programu** (*Pomoc → Dziennik programu*): ostrzeżenia i błędy od
+  uruchomienia, przydatne w zgłoszeniach. Obok zostaje dziennik z
+  poprzedniego uruchomienia.
+
+| Skrót | Działanie |
+|---|---|
+| `Ctrl+Shift+T` | Otwórz kartę startową |
+| `Ctrl+Shift+W` | Zamknij kartę |
+| `Ctrl+Tab`, `Ctrl+Shift+Tab` | Następna lub poprzednia karta |
+| `Ctrl+1` … `Ctrl+8`, `Ctrl+9` | Karta 1 do 8, ostatnia karta |
+| `Ctrl+Shift+B` | Pokaż lub ukryj panel boczny |
+| `Ctrl+,` | Ustawienia |
+| `Ctrl+Shift+Q` | Zakończ |
+
+Na macOS zamiast `Ctrl` jest `Cmd`.
 
 ### Gdzie są moje pliki?
 
-SondaLink sam nie zapisuje jeszcze żadnych plików. Web view ma własny
-folder:
+| System | Folder danych |
+|---|---|
+| Windows | `%APPDATA%\SondaLink\config` |
+| macOS | `~/Library/Application Support/SondaLink` |
+| Linux | `~/.config/sondalink` |
+
+| Plik | Zawartość |
+|---|---|
+| `config.toml` | Ustawienia |
+| `config.toml.bak` | Kopia ustawień, których nie udało się odczytać |
+| `window.toml` | Rozmiar i położenie okna |
+| `sondalink.log`, `sondalink.old.log` | Dziennik tego i poprzedniego uruchomienia |
+
+Aby trzymać te pliki gdzie indziej, na przykład na pendrivie, ustaw zmienną
+środowiskową `SONDALINK_HOME` na wybrany folder.
+
+Web view ma własny folder, w nim szerokość panelu bocznego:
 
 | System | Folder web view |
 |---|---|
@@ -117,7 +152,7 @@ folder:
 ### Co wysyła SondaLink
 
 SondaLink nie ma telemetrii, kont ani własnego serwera. Na razie nie
-nawiązuje żadnych połączeń.
+nawiązuje żadnych połączeń; linki z menu otwierają się w przeglądarce.
 
 W systemie Windows okno rysuje Microsoft Edge WebView2, część systemu, która
 może wysyłać
@@ -164,7 +199,7 @@ Testy nie potrzebują serwera: `npm run build`, potem
 ## Plany
 
 - [x] Repozytorium, CI i workflow wydań
-- [ ] Główne okno: menu, karty, ustawienia (język, motyw)
+- [x] Główne okno: menu, karty, ustawienia (język, motyw)
 - [ ] Menedżer sesji z hasłami w systemowym magazynie haseł, logowanie SSH
 - [ ] Terminal
 - [ ] Pliki SFTP w dwóch panelach i obok terminala

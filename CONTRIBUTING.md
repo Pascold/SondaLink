@@ -33,6 +33,9 @@ npm run tauri dev     # window with live reload of the user interface
 npm run tauri build   # target/release/sondalink(.exe)
 ```
 
+Set the environment variable `SONDALINK_HOME` to an empty folder to keep the
+settings of a development build apart from your own.
+
 The application embeds the built user interface, so `cargo clippy` and
 `cargo test` of the whole workspace need `npm run build` first.
 `npm run build` (and `npm run dev`) also runs `scripts/licenses.mjs`, which
@@ -88,7 +91,7 @@ To run it locally: `cargo install cargo-deny`, then `cargo deny check`.
 - **Passwords** live only in the system password store: never in a file, a
   log, a message or `Debug` output.
 - **Texts are translated.** Every visible string exists in English and
-  Polish.
+  Polish, in `assets/i18n`; the tests compare the two files.
 - Do not copy code, icons or texts from other clients. FileZilla is under
   the GPL, which does not fit the license of SondaLink.
 - Update `CHANGELOG.md` under *Unreleased* for user-visible changes.
