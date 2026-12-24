@@ -57,6 +57,8 @@ cargo test -p sondalink-ssh --test openssh -- --ignored
 docker compose -f tests/docker-compose.yml down
 ```
 
+The server also has vim, htop, tmux and mc, for trying the terminal by hand.
+
 > Never point the tests or a development build at a production server.
 
 ## Before you open a pull request

@@ -26,6 +26,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Connection test over SSH with every login method: password, key file
   (OpenSSH, PEM and PuTTY), SSH agent and questions of the server, also two
   of them in a row.
+- SSH terminals in tabs, two of them side by side on one connection: 256
+  colours and truecolor, mouse, search, copy and paste, links, fonts and
+  colour schemes. Heavy output neither fills the memory nor delays
+  `Ctrl+C`. A lost connection keeps the screen, and `Enter` connects again.
+- Safeguards in terminals: pasting several lines asks when the shell would
+  run them at once, links open only `http` and `https` pages, and programs on
+  the server cannot write to the clipboard unless allowed.
+- Quick connection on the start tab to `user@server:port` or `ssh://`.
 - Host keys are shown before they are trusted. A changed key is refused,
   with both fingerprints.
 - The licenses of the libraries in *Help → About SondaLink*.

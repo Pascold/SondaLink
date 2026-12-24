@@ -24,8 +24,8 @@ która działa dalej, gdy pracujesz. Nie potrzebuje instalatora: jej okno
 korzysta z web view, który system już ma.
 
 > **SondaLink jest na wczesnym etapie prac.** Nie ma jeszcze wydania,
-> a program zapisuje serwery i sprawdza logowanie SSH, ale nie otwiera jeszcze
-> terminala ani plików. Funkcje poniżej to plan wersji 0.1.0;
+> a program zapisuje serwery i otwiera terminale SSH, ale nie ma jeszcze
+> paneli plików. Funkcje poniżej to plan wersji 0.1.0;
 > [Plany](#plany) pokazują, co jest gotowe.
 
 ## Funkcje
@@ -53,7 +53,7 @@ Planowane w wersji 0.1.0:
 
 | Protokół | Stan |
 |---|---|
-| SSH (terminal, tunele) | Działa logowanie, reszta planowana w 0.1.0 |
+| SSH (terminal, tunele) | Działa terminal, tunele planowane w 0.1.0 |
 | SFTP | Planowany w 0.1.0 |
 | FTPS (jawny i niejawny TLS) | Planowany w 0.1.0 |
 | FTP | Planowany w 0.1.0, z ostrzeżeniem: hasło nie jest szyfrowane |
@@ -106,8 +106,19 @@ gdzie zostało zamknięte. Ta sekcja będzie rosła razem z [planami](#plany).
 
 - **Sesje** to zapisane serwery w panelu bocznym, w folderach i z
   wyszukiwaniem. Nową doda *Plik → Nowa sesja*. Dwuklik albo `Enter`
-  sprawdza połączenie, `F2` edytuje, `Delete` usuwa; reszta jest w menu
+  otwiera terminal, `F2` edytuje, `Delete` usuwa; reszta jest w menu
   prawego przycisku.
+- **Szybkie połączenie** na karcie startowej otwiera terminal na
+  `użytkownik@serwer`, `użytkownik@serwer:port` albo
+  `ssh://użytkownik@serwer` bez zapisywania sesji.
+- **Terminale** otwierają się w kartach. *Terminal → Podziel* stawia obok
+  drugi, na tym samym połączeniu, więc logujesz się raz. Po zerwaniu
+  połączenia ekran zostaje, a `Enter` łączy ponownie.
+- **Kopiowanie i wklejanie**: `Ctrl+Shift+C` i `Ctrl+Shift+V` albo prawy
+  przycisk myszy; w programie, który używa myszy, przytrzymaj `Shift`.
+  SondaLink pyta przed wklejeniem kilku wierszy, które powłoka uruchomiłaby
+  od razu.
+- **Linki** w terminalu otwiera `Ctrl`+kliknięcie, tylko `http` i `https`.
 - **Logowanie**: hasłem, plikiem klucza (OpenSSH, PEM albo PuTTY `.ppk`),
   przez agenta SSH albo odpowiedziami na pytania serwera, na przykład o kod
   jednorazowy. Serwer może wymagać dwóch metod naraz.
@@ -118,9 +129,8 @@ gdzie zostało zamknięte. Ta sekcja będzie rosła razem z [planami](#plany).
   pokazuje oba odciski.
 - **Eksport i import** (menu *Plik*): ustawienia i sesje w jednym pliku, bez
   haseł. Import dodaje sesje do tych, które już są.
-
 - **Ustawienia** (*Plik → Ustawienia*): język, motyw (jasny, ciemny albo
-  systemowy) i wszystkie skróty klawiszowe. Zmiana działa i zapisuje się od
+  systemowy), czcionka i kolory terminali oraz wszystkie skróty klawiszowe. Zmiana działa i zapisuje się od
   razu.
 - **Dziennik programu** (*Pomoc → Dziennik programu*): ostrzeżenia i błędy od
   uruchomienia, przydatne w zgłoszeniach. Obok zostaje dziennik z
@@ -133,6 +143,9 @@ gdzie zostało zamknięte. Ta sekcja będzie rosła razem z [planami](#plany).
 | `Ctrl+Shift+W` | Zamknij kartę |
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` | Następna lub poprzednia karta |
 | `Ctrl+1` … `Ctrl+8`, `Ctrl+9` | Karta 1 do 8, ostatnia karta |
+| `Ctrl+Shift+C`, `Ctrl+Shift+V` | Kopiuj z terminala, wklej do niego |
+| `Ctrl+Shift+F` | Znajdź w terminalu |
+| `Ctrl+Shift+D`, `Ctrl+Shift+O` | Podziel terminal, przejdź do drugiego |
 | `Ctrl+Shift+B` | Pokaż lub ukryj panel boczny |
 | `Ctrl+,` | Ustawienia |
 | `Ctrl+Shift+Q` | Zakończ |
@@ -199,6 +212,10 @@ każdym połączeniu.
 na przykład po ponownej instalacji. Dopiero wtedy wybierz *Zapomnij stary
 klucz*.
 
+**tmux albo vim nie kopiuje do mojego schowka** — domyślnie jest to
+wyłączone, bo mógłby to zrobić każdy program na serwerze. Włącz to w
+*Ustawienia → Terminal*.
+
 ## Budowanie ze źródeł
 
 ```sh
@@ -233,7 +250,7 @@ kontenerze. Zobacz [CONTRIBUTING.md](CONTRIBUTING.md).
 - [x] Repozytorium, CI i workflow wydań
 - [x] Główne okno: menu, karty, ustawienia (język, motyw)
 - [x] Menedżer sesji z hasłami w systemowym magazynie haseł, logowanie SSH
-- [ ] Terminal
+- [x] Terminal
 - [ ] Pliki SFTP w dwóch panelach i obok terminala
 - [ ] Silnik przesyłania i kolejka
 - [ ] FTP i FTPS

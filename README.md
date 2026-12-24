@@ -24,8 +24,7 @@ transfer queue that keeps going while you work. It needs no installer: its
 window uses the web view the system already has.
 
 > **SondaLink is in early development.** There is no release yet. It
-> saves servers and checks the SSH login, but does not open a terminal or
-> files yet. The features below are the plan for version 0.1.0; the
+> saves servers and opens SSH terminals, but has no file panels yet. The features below are the plan for version 0.1.0; the
 > [Roadmap](#roadmap) shows which parts are done.
 
 ## Features
@@ -51,7 +50,7 @@ Planned for version 0.1.0:
 
 | Protocol | Status |
 |---|---|
-| SSH (terminal, tunnels) | The login works, the rest is planned for 0.1.0 |
+| SSH (terminal, tunnels) | The terminal works, tunnels are planned for 0.1.0 |
 | SFTP | Planned for 0.1.0 |
 | FTPS (explicit and implicit TLS) | Planned for 0.1.0 |
 | FTP | Planned for 0.1.0, with a warning: the password is not encrypted |
@@ -103,9 +102,18 @@ It opens where it was closed. This section grows with the
 [Roadmap](#roadmap).
 
 - **Sessions** are the saved servers in the side panel, in folders and with
-  search. *File → New session* adds one. A double click or `Enter` tests the
-  connection, `F2` edits, `Delete` deletes; the rest is in the menu of the
+  search. *File → New session* adds one. A double click or `Enter` opens a
+  terminal, `F2` edits, `Delete` deletes; the rest is in the menu of the
   right mouse button.
+- **Quick connection** on the start tab opens a terminal on `user@server`,
+  `user@server:port` or `ssh://user@server` without saving it.
+- **Terminals** open in tabs. *Terminal → Split* puts a second one beside the
+  first, on the same connection, so you log in only once. When the
+  connection is lost the screen stays, and `Enter` connects again.
+- **Copy and paste** with `Ctrl+Shift+C` and `Ctrl+Shift+V` or the right mouse
+  button; in a program that uses the mouse, hold `Shift`. SondaLink asks
+  before it pastes several lines that the shell would run at once.
+- **Links** in a terminal open with `Ctrl`+click, only `http` and `https`.
 - **Login**: with a password, a key file (OpenSSH, PEM or PuTTY `.ppk`), an
   SSH agent, or answers to the questions of the server, such as a one-time
   code. A server may ask for two methods in a row.
@@ -116,9 +124,9 @@ It opens where it was closed. This section grows with the
   connect and shows both fingerprints.
 - **Export and import** (*File* menu): the settings and sessions in one file,
   without passwords. An import adds its sessions to the ones you have.
-
 - **Settings** (*File → Settings*): the language, the theme (light, dark or
-  the one of the system) and every keyboard shortcut. A change applies and is
+  the one of the system), the font and colours of terminals, and every
+  keyboard shortcut. A change applies and is
   saved at once.
 - **Program log** (*Help → Program log*): warnings and errors since the
   start, for bug reports. The log of the run before is kept next to it.
@@ -130,6 +138,9 @@ It opens where it was closed. This section grows with the
 | `Ctrl+Shift+W` | Close the tab |
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` | Next or previous tab |
 | `Ctrl+1` … `Ctrl+8`, `Ctrl+9` | Tab 1 to 8, the last tab |
+| `Ctrl+Shift+C`, `Ctrl+Shift+V` | Copy from the terminal, paste into it |
+| `Ctrl+Shift+F` | Find in the terminal |
+| `Ctrl+Shift+D`, `Ctrl+Shift+O` | Split the terminal, go to the other one |
 | `Ctrl+Shift+B` | Show or hide the side panel |
 | `Ctrl+,` | Settings |
 | `Ctrl+Shift+Q` | Quit |
@@ -196,6 +207,10 @@ every connection.
 replaced, for example by a new installation. Only then choose *Forget the
 old key*.
 
+**tmux or vim does not copy to my clipboard** — that is off by default,
+because any program on the server could do it. Allow it in *Settings →
+Terminal*.
+
 ## Building from source
 
 ```sh
@@ -230,7 +245,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 - [x] Repository, CI and release workflow
 - [x] Main window: menu, tabs, settings (language, theme)
 - [x] Session manager with passwords in the system password store, SSH login
-- [ ] Terminal
+- [x] Terminal
 - [ ] SFTP files in two panels and next to the terminal
 - [ ] Transfer engine and queue
 - [ ] FTP and FTPS
