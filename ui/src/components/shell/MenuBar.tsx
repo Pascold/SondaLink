@@ -19,7 +19,7 @@ import { openOutside, useApp } from "@/stores/app";
 import { changeSettings, useSettings } from "@/stores/settings";
 import { exportConfig, importConfig, newSession } from "@/stores/sessions";
 import { useTabs } from "@/stores/tabs";
-import { split, useTerminals } from "@/stores/terminals";
+import { split, toggleFiles, useTerminals } from "@/stores/terminals";
 
 interface Props {
   onCloseTab: () => void;
@@ -129,6 +129,10 @@ export function MenuBar({ onCloseTab, onToggleSidebar, onQuit }: Props) {
             <MenubarShortcut>{keys("terminal.search")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
+          <MenubarItem disabled={!terminal} onSelect={() => toggleFiles()}>
+            {t("files.panel")}
+            <MenubarShortcut>{keys("files.toggle")}</MenubarShortcut>
+          </MenubarItem>
           <MenubarItem disabled={!canSplit} onSelect={() => terminal && split(terminal.id, "horizontal")}>
             {t("terminal.split_right")}
             <MenubarShortcut>{keys("terminal.split")}</MenubarShortcut>

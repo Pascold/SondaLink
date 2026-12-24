@@ -3,9 +3,11 @@
 //! and hand the answers to the web view.
 
 mod commands;
+mod files;
 mod logging;
 mod sessions;
 mod terminals;
+mod trash;
 mod window;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -34,6 +36,7 @@ pub fn run() {
         .manage(commands::AppState::load(paths))
         .manage(terminals::Clipboard::default())
         .manage(CloseAsked::default())
+        .manage(files::Jobs::default())
         .setup(|app| {
             app.manage(sessions::Connections::start(app.handle().clone())?);
             // The web view shows the window once its theme is applied.
@@ -69,6 +72,17 @@ pub fn run() {
             terminals::read_clipboard,
             terminals::write_clipboard,
             terminals::open_link,
+            files::open_files,
+            files::list_files,
+            files::create_file,
+            files::rename_file,
+            files::read_link,
+            files::measure_files,
+            files::delete_files,
+            files::change_mode,
+            files::stop_job,
+            files::bookmarks,
+            files::save_bookmarks,
             keep_open,
         ])
         .on_page_load(|webview, payload| {
@@ -79,6 +93,7 @@ pub fn run() {
                 webview.try_state::<sessions::Connections>(),
             ) {
                 connections.worker().cancel_all();
+                webview.state::<files::Jobs>().stop_all();
             }
         })
         .on_window_event(|window, event| {

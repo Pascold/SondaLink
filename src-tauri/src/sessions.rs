@@ -70,6 +70,7 @@ pub struct SessionView {
     auth: Auth,
     key_file: String,
     save_password: bool,
+    bookmarks: Vec<String>,
 }
 
 impl From<&Session> for SessionView {
@@ -85,6 +86,7 @@ impl From<&Session> for SessionView {
             auth: session.auth,
             key_file: session.key_file,
             save_password: session.save_password,
+            bookmarks: session.bookmarks,
         }
     }
 }
@@ -101,6 +103,7 @@ impl From<SessionView> for Session {
             auth: view.auth,
             key_file: view.key_file,
             save_password: view.save_password,
+            bookmarks: view.bookmarks,
         }
     }
 }

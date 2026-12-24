@@ -1,0 +1,367 @@
+// File panels: what each one shows, where it was before, and the dialogs
+// about its files. Files themselves never come here, only their names.
+import { Channel } from "@tauri-apps/api/core";
+import { create } from "zustand";
+
+import {
+  api,
+  type Chosen,
+  type Disk,
+  type Entry,
+  type FileError,
+  type Goal,
+  type Listing,
+  type Place,
+  type Progress,
+  type Report,
+  type Session,
+} from "@/lib/api";
+import type { Sort } from "@/lib/files";
+
+import { useApp } from "./app";
+import { dropConnection, newConnection, updateConnection, useConnect } from "./connect";
+import { loadSessions, useSessions } from "./sessions";
+import { useTabs } from "./tabs";
+
+/** The server of a panel, and its connection. */
+export interface Remote {
+  /** Where it connects to, also when it connects again. */
+  place: Exclude<Place, { kind: "beside" }>;
+  server: { name: string; host: string; port: number };
+  user: string;
+  request: number;
+}
+
+export interface Panel {
+  id: string;
+  /** `null` for the files of this computer. */
+  remote: Remote | null;
+  /** The folder on the screen; it stays while another one is read. */
+  listing: Listing | null;
+  /** Goes up with every folder that is read, so an older answer that
+   *  comes late is not taken for the newest. */
+  turn: number;
+  loading: boolean;
+  error: FileError | null;
+  /** Folders visited, and which of them is shown. */
+  history: string[];
+  at: number;
+  /** What to select once the folder is read. */
+  select: string | null;
+  /** Shows the folder of the terminal whenever that changes. */
+  follow: boolean;
+}
+
+/** Where a question is about. The panel may show another folder before it
+ *  is answered, and nothing may happen to files of the same name there. */
+export interface Spot {
+  panel: string;
+  disk: Disk;
+  folder: string;
+}
+
+/** A question about files. */
+export type FilesDialog =
+  | { kind: "name"; spot: Spot; what: "folder" | "file" | "link" }
+  | { kind: "rename"; spot: Spot; entry: Entry }
+  | { kind: "delete"; spot: Spot; entries: Entry[]; trash: boolean }
+  | { kind: "mode"; spot: Spot; entries: Entry[] }
+  /** How a shell can tell its folder; for a terminal pane. */
+  | { kind: "report"; pane: string };
+
+interface FilesStore {
+  panels: Record<string, Panel>;
+  dialog: FilesDialog | null;
+  /** The bookmarks of this computer. */
+  bookmarks: string[];
+  sort: Sort;
+  /** Hidden files are shown. */
+  hidden: boolean;
+  /** New terminals have a file panel. */
+  beside: boolean;
+}
+
+const LOOK_KEY = "sondalink.files";
+const FOLDER_KEY = "sondalink.localFolder";
+
+/** How panels look, kept by the web view. */
+function loadLook(): Pick<FilesStore, "sort" | "hidden" | "beside"> {
+  const look = { sort: { key: "name", descending: false } as Sort, hidden: false, beside: true };
+  try {
+    const saved = JSON.parse(localStorage.getItem(LOOK_KEY) ?? "null");
+    const { key, descending } = saved?.sort ?? {};
+    if (["name", "size", "modified", "mode"].includes(key)) look.sort = { key, descending: descending === true };
+    look.hidden = saved?.hidden === true;
+    look.beside = saved?.beside !== false;
+  } catch {
+    // A broken value only loses the look.
+  }
+  return look;
+}
+
+export const useFiles = create<FilesStore>(() => ({ panels: {}, dialog: null, bookmarks: [], ...loadLook() }));
+
+export function changeLook(change: Partial<Pick<FilesStore, "sort" | "hidden" | "beside">>) {
+  useFiles.setState(change);
+  const { sort, hidden, beside } = useFiles.getState();
+  remember(LOOK_KEY, JSON.stringify({ sort, hidden, beside }));
+}
+
+function remember(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Not keeping it is fine.
+  }
+}
+
+let lastPanel = 0;
+
+export const panelOf = (id: string): Panel | undefined => useFiles.getState().panels[id];
+
+export function changePanel(id: string, change: Partial<Panel>) {
+  useFiles.setState(({ panels }) => (panels[id] ? { panels: { ...panels, [id]: { ...panels[id], ...change } } } : {}));
+}
+
+function newPanel(remote: Remote | null): string {
+  const id = `files-${++lastPanel}`;
+  const panel: Panel = {
+    id,
+    remote,
+    listing: null,
+    turn: 0,
+    loading: false,
+    error: null,
+    history: [],
+    at: -1,
+    select: null,
+    follow: false,
+  };
+  useFiles.setState(({ panels }) => ({ panels: { ...panels, [id]: panel } }));
+  return id;
+}
+
+export function dropPanel(id: string) {
+  const request = panelOf(id)?.remote?.request;
+  if (request !== undefined) dropConnection(request);
+  useFiles.setState(({ panels: { [id]: _, ...panels } }) => ({ panels }));
+}
+
+export const diskOf = ({ remote }: Panel): Disk =>
+  remote ? { kind: "remote", request: remote.request } : { kind: "local" };
+
+const asFileError = (error: unknown): FileError =>
+  typeof error === "object" && error !== null && "key" in error
+    ? (error as FileError)
+    : { key: "files.error_other", detail: String(error), closed: false };
+
+/** Reads a folder and shows it. The one before stays if that fails. */
+async function read(id: string, folder: string, goal: Goal, history?: Pick<Panel, "history" | "at">, select?: string) {
+  const panel = panelOf(id);
+  if (!panel) return;
+  const turn = panel.turn + 1;
+  changePanel(id, { turn, loading: true, error: null });
+  try {
+    const listing = await api.listFiles(diskOf(panel), folder, goal);
+    const now = panelOf(id);
+    if (now?.turn !== turn) return;
+    let { history: visited, at } = history ?? now;
+    if (!history && visited[at] !== listing.path) {
+      visited = [...visited.slice(0, at + 1), listing.path].slice(-100);
+      at = visited.length - 1;
+    }
+    changePanel(id, { listing, loading: false, history: visited, at, select: select ?? null });
+    if (!panel.remote) remember(FOLDER_KEY, listing.path);
+  } catch (error) {
+    if (panelOf(id)?.turn === turn) changePanel(id, { loading: false, error: asFileError(error) });
+  }
+}
+
+const folderOf = (id: string) => panelOf(id)?.listing?.path ?? "";
+
+export const goTo = (id: string, text: string) => read(id, folderOf(id), { kind: "typed", text });
+export const goInto = (id: string, name: string) => read(id, folderOf(id), { kind: "child", name });
+/** Opens a path that came from the Rust side. */
+export const goExact = (id: string, path: string, select?: string) =>
+  read(id, path, { kind: "same" }, undefined, select);
+
+export function refresh(id: string, select?: string) {
+  const panel = panelOf(id);
+  if (panel?.listing) void read(id, panel.listing.path, { kind: "same" }, panel, select);
+}
+
+/** One folder up, with the one left behind selected. */
+export function goUp(id: string) {
+  const crumbs = panelOf(id)?.listing?.crumbs ?? [];
+  const parent = crumbs.at(-2);
+  if (parent) void goExact(id, parent.path, crumbs.at(-1)?.name);
+}
+
+/** Back (-1) or forward (1). */
+export function goThrough(id: string, by: 1 | -1) {
+  const panel = panelOf(id);
+  const path = panel?.history[panel.at + by];
+  if (panel && path !== undefined) {
+    void read(id, path, { kind: "same" }, { history: panel.history, at: panel.at + by });
+  }
+}
+
+// ---- Places ----
+
+/** Folders to open once a panel is connected. */
+const starts = new Map<string, string>();
+
+function connect(id: string, place: Place) {
+  const remote = panelOf(id)?.remote;
+  if (!remote) return;
+  const { request } = remote;
+  api.openFiles(request, place).catch((message) => {
+    const error = { key: String(message), args: {}, detail: "", cancelled: false, changedKey: null };
+    updateConnection(request, { outcome: { error } });
+  });
+  // The password from an address is for the first login only.
+  if (place.kind === "unsaved" && place.password) {
+    changePanel(id, { remote: { ...remote, place: { ...place, password: "" } } });
+  }
+}
+
+function openTab(place: Remote["place"], session: Session, folder: string) {
+  const { name, host, port, user } = session;
+  const server = { name, host, port };
+  const remote = newPanel({ place, server, user, request: newConnection(server) });
+  const local = newPanel(null);
+  if (folder) starts.set(remote, folder);
+  useTabs.getState().add({ id: remote, kind: "files", title: name, local, remote });
+  connect(remote, place);
+  void openLocal(local);
+}
+
+/** The folder of last time, or the home folder. */
+async function openLocal(id: string) {
+  const last = localStorage.getItem(FOLDER_KEY);
+  if (last) await goExact(id, last);
+  if (!panelOf(id)?.listing) await goTo(id, "");
+}
+
+/** Opens a tab with the files of a saved session. */
+export const openFiles = (session: Session) => openTab({ kind: "saved", id: session.id }, session, "");
+
+export const openFilesAt = (session: Session, password: string, folder: string) =>
+  openTab({ kind: "unsaved", session, password }, session, folder);
+
+/** Opens a panel on the connection of the terminal `beside`. */
+export function openBeside(remote: Omit<Remote, "request">, beside: number): string {
+  const id = newPanel({ ...remote, request: newConnection(remote.server) });
+  connect(id, { kind: "beside", request: beside });
+  return id;
+}
+
+/** Connects a panel again, on the connection of a terminal if there is
+ *  one. */
+export function reconnectFiles(id: string, beside?: number) {
+  const panel = panelOf(id);
+  if (!panel?.remote) return;
+  dropConnection(panel.remote.request);
+  const request = newConnection(panel.remote.server);
+  changePanel(id, { remote: { ...panel.remote, request }, error: null });
+  connect(id, beside === undefined ? panel.remote.place : { kind: "beside", request: beside });
+}
+
+// Panels show a folder as soon as they are connected.
+useConnect.subscribe(({ connections }, before) => {
+  if (connections === before.connections) return;
+  for (const { id, remote, listing } of Object.values(useFiles.getState().panels)) {
+    if (!remote) continue;
+    const now = connections[remote.request];
+    const then = before.connections[remote.request];
+    if (now?.outcome && "ok" in now.outcome && !then?.outcome) {
+      // Also after it was lost, where it was before.
+      if (listing) refresh(id);
+      else void goTo(id, starts.get(id) ?? "");
+      starts.delete(id);
+    }
+  }
+});
+
+// ---- Bookmarks ----
+
+export function loadBookmarks() {
+  api.bookmarks().then(
+    (bookmarks) => useFiles.setState({ bookmarks }),
+    () => {},
+  );
+}
+
+/** The saved session of a panel; `null` for this computer. A server that
+ *  is not saved has nowhere to keep bookmarks. */
+export function bookmarkOwner({ remote }: Panel): string | null | undefined {
+  if (!remote) return null;
+  return remote.place.kind === "saved" ? remote.place.id : undefined;
+}
+
+export function saveBookmarks(owner: string | null, bookmarks: string[]) {
+  if (owner === null) useFiles.setState({ bookmarks });
+  else {
+    useSessions.setState(({ sessions }) => ({
+      sessions: sessions.map((session) => (session.id === owner ? { ...session, bookmarks } : session)),
+    }));
+  }
+  api.saveBookmarks(owner, bookmarks).catch((error) => {
+    useApp.setState({ notice: { text: String(error) } });
+    if (owner === null) loadBookmarks();
+    else loadSessions();
+  });
+}
+
+// ---- Work on files ----
+
+let lastJob = 0;
+
+/** The folder a panel shows now. */
+export function spotOf(id: string): Spot | null {
+  const panel = panelOf(id);
+  return panel?.listing ? { panel: id, disk: diskOf(panel), folder: panel.listing.path } : null;
+}
+
+export function ask(dialog: FilesDialog) {
+  useFiles.setState({ dialog });
+}
+
+/** Reads the folder again if the panel still shows it. */
+export function changed({ panel, folder }: Spot, select?: string) {
+  if (folderOf(panel) === folder) refresh(panel, select);
+}
+
+export interface Work {
+  stop: () => void;
+  done: Promise<Report | FileError>;
+}
+
+/** Starts long work on files. */
+export function startJob(
+  { disk, folder }: Spot,
+  entries: Entry[],
+  work: (job: number, chosen: Chosen, progress: Channel<Progress>) => Promise<Report>,
+  onProgress: (progress: Progress) => void,
+): Work {
+  const job = ++lastJob;
+  const progress = new Channel<Progress>();
+  progress.onmessage = onProgress;
+  const names = entries.map((entry) => entry.name);
+  return {
+    stop: () => void api.stopJob(job).catch(() => {}),
+    done: work(job, { disk, folder, names }, progress).catch(asFileError),
+  };
+}
+
+/** Does something quick; `select` is what the panel selects then.
+ *  Resolves to what went wrong, or `null`. */
+export async function change(spot: Spot, select: string, work: Promise<void>): Promise<FileError | null> {
+  try {
+    await work;
+  } catch (error) {
+    return asFileError(error);
+  }
+  changed(spot, select);
+  return null;
+}

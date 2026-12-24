@@ -83,6 +83,8 @@ export interface Session {
   auth: Auth;
   keyFile: string;
   savePassword: boolean;
+  /** Folders of the server the user comes back to. */
+  bookmarks: string[];
 }
 
 export interface SessionForm {
@@ -160,24 +162,93 @@ export type WorkerEvent =
       result: { Ok: ServerInfo } | { Err: ConnectError };
       remembered: boolean;
     }
-  /** An open terminal ended by itself. */
+  /** An open terminal ended by itself, or files lost their connection. */
   | { event: "closed"; request: number; ended: Ended };
 
 /** How a terminal ended. */
 export type Ended = { kind: "exited"; status: number | null } | { kind: "lost"; error: ConnectError };
 
-/** What a terminal connects to. */
+/** What a terminal or a file panel connects to. */
 export type Place =
   | { kind: "saved"; id: string }
   /** Not saved; the password is "" if none was typed. */
   | { kind: "unsaved"; session: Session; password: string }
-  /** The connection of another terminal. */
+  /** The connection of another terminal or file panel. */
   | { kind: "beside"; request: number };
 
 export interface TerminalSize {
   cols: number;
   rows: number;
 }
+
+/** Whose files: those of this computer, or those a request opened. */
+export type Disk = { kind: "local" } | { kind: "remote"; request: number };
+
+/** Something in a folder. Names are opaque: characters at the very end of
+ *  Unicode stand for bytes that are no text. Show them with `shownName`. */
+export interface Entry {
+  name: string;
+  kind: "file" | "folder" | "link" | "other";
+  size: number | null;
+  /** Seconds since 1970. */
+  modified: number | null;
+  /** Permissions as chmod takes them. */
+  mode: number | null;
+  hidden: boolean;
+  /** A link that leads to a folder. */
+  toFolder: boolean;
+}
+
+export interface Listing {
+  path: string;
+  /** The folders on the way, the listed one last. The first one on Windows
+   *  has no name: it lists the drives. */
+  crumbs: { name: string; path: string }[];
+  entries: Entry[];
+  capabilities: { chmod: boolean; symlink: boolean; trash: boolean };
+}
+
+/** A folder to open, seen from another. */
+export type Goal =
+  | { kind: "same" }
+  | { kind: "child"; name: string }
+  /** As typed; "" is the home folder. */
+  | { kind: "typed"; text: string };
+
+export interface FileError {
+  /** The text key of what happened. */
+  key: string;
+  /** The raw message. */
+  detail: string;
+  /** The connection is gone. */
+  closed: boolean;
+}
+
+export type NewFile = { kind: "folder" } | { kind: "file" } | { kind: "link"; target: string };
+
+/** Files of one folder. */
+export interface Chosen {
+  disk: Disk;
+  folder: string;
+  names: string[];
+}
+
+export interface Progress {
+  files: number;
+  folders: number;
+  bytes: number;
+  failed: number;
+}
+
+export interface Report {
+  done: Progress;
+  /** The first ones. */
+  failures: { path: string; error: FileError }[];
+  stopped: boolean;
+}
+
+/** What else gets new permissions. */
+export type Inside = "nothing" | "everything" | "files" | "folders";
 
 export const api = {
   startup: () => invoke<Startup>("startup"),
@@ -199,7 +270,8 @@ export const api = {
   pickKeyFile: () => invoke<string | null>("pick_key_file"),
   exportConfig: () => invoke<string | null>("export_config"),
   importConfig: () => invoke<Imported | null>("import_config"),
-  readAddress: (address: string) => invoke<{ session: Session; password: string }>("read_address", { address }),
+  readAddress: (address: string) => 
+    invoke<{ session: Session; password: string; files: boolean; folder: string }>("read_address", { address }),
   openTerminal: (request: number, place: Place, size: TerminalSize, output: Channel<ArrayBuffer>) =>
     invoke<void>("open_terminal", { request, place, size, output }),
   /** `binary` data has one byte in each character. */
@@ -210,6 +282,25 @@ export const api = {
   readClipboard: () => invoke<string>("read_clipboard"),
   writeClipboard: (text: string) => invoke<void>("write_clipboard", { text }),
   openLink: (url: string) => invoke<void>("open_link", { url }),
+  openFiles: (request: number, place: Place) => invoke<void>("open_files", { request, place }),
+  listFiles: (disk: Disk, folder: string, goal: Goal) => invoke<Listing>("list_files", { disk, folder, goal }),
+  createFile: (disk: Disk, folder: string, name: string, newFile: NewFile) =>
+    invoke<void>("create_file", { disk, folder, name, new: newFile }),
+  renameFile: (disk: Disk, folder: string, from: string, to: string) =>
+    invoke<void>("rename_file", { disk, folder, from, to }),
+  readLink: (disk: Disk, folder: string, name: string) => invoke<string>("read_link", { disk, folder, name }),
+  /** Long work: `job` is a number to stop it with. */
+  measureFiles: (job: number, chosen: Chosen, progress: Channel<Progress>) =>
+    invoke<Report>("measure_files", { job, chosen, progress }),
+  deleteFiles: (job: number, chosen: Chosen, progress: Channel<Progress>) =>
+    invoke<Report>("delete_files", { job, chosen, progress }),
+  changeMode: (job: number, chosen: Chosen, mode: number, inside: Inside, progress: Channel<Progress>) =>
+    invoke<Report>("change_mode", { job, chosen, mode, inside, progress }),
+  stopJob: (job: number) => invoke<void>("stop_job", { job }),
+  /** The bookmarks of this computer. */
+  bookmarks: () => invoke<string[]>("bookmarks"),
+  /** Those of a session, or for `null` those of this computer. */
+  saveBookmarks: (id: string | null, bookmarks: string[]) => invoke<void>("save_bookmarks", { id, bookmarks }),
   /** The window stays open after the question whether to close it. */
   keepOpen: () => invoke<void>("keep_open"),
 };

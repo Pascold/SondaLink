@@ -3,11 +3,13 @@ import { House, PanelLeftOpen, ScrollText } from "lucide-react";
 import { useEffect, useState } from "react";
 import { usePanelRef } from "react-resizable-panels";
 
+import { FilesDialogs } from "@/components/files/FilesDialogs";
+import { FilesTab } from "@/components/files/FilesTab";
 import { ConnectDialog } from "@/components/sessions/ConnectDialog";
 import { DeleteSessionDialog } from "@/components/sessions/DeleteSessionDialog";
 import { SessionDialog } from "@/components/sessions/SessionDialog";
 import { TerminalDialogs } from "@/components/terminal/TerminalDialogs";
-import { TerminalMark, TerminalTab } from "@/components/terminal/TerminalTab";
+import { ConnectionMark, TerminalTab } from "@/components/terminal/TerminalTab";
 import { AboutDialog } from "@/components/shell/AboutDialog";
 import { ErrorBoundary } from "@/components/shell/ErrorBoundary";
 import { LogTab } from "@/components/shell/LogTab";
@@ -27,10 +29,11 @@ import { applyTerminalSettings } from "@/lib/terminal";
 import { applyTheme } from "@/lib/theme";
 import { useApp } from "@/stores/app";
 import { listenToWorker } from "@/stores/connect";
+import { loadBookmarks } from "@/stores/files";
 import { loadSessions, newSession } from "@/stores/sessions";
 import { settingsSaved, useSettings } from "@/stores/settings";
 import { type Tab, useTabs } from "@/stores/tabs";
-import { activePane, closeTab, focusOtherPane, split, useTerminals } from "@/stores/terminals";
+import { activePane, closeTab, focusOtherPane, split, toggleFiles, useTerminals } from "@/stores/terminals";
 
 const SIDEBAR_KEY = "sondalink.sidebar";
 /** Narrowest and widest side panel, and the narrowest main area. */
@@ -118,6 +121,7 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
   }, [terminal]);
 
   useEffect(loadSessions, []);
+  useEffect(loadBookmarks, []);
   useEffect(listenToWorker, []);
 
   const sidebarRef = usePanelRef();
@@ -150,6 +154,7 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
         if (pane) split(pane.id, "horizontal");
       },
       "terminal.other": focusOtherPane,
+      "files.toggle": () => toggleFiles(),
       "sidebar.toggle": toggleSidebar,
       "settings.open": () => useApp.setState({ settingsPage: "general" }),
       "log.open": () => open("log"),
@@ -218,16 +223,21 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
                 aria-labelledby={active ? `tab-${active}` : undefined}
                 className="min-h-0 flex-1"
               >
-                {/* Terminals go on while another tab is shown. */}
+                {/* Terminals go on while another tab is shown, and file
+                    panels stay as they are. */}
                 {tabs.map(
                   (tab) =>
-                    tab.kind === "terminal" && (
+                    (tab.kind === "terminal" || tab.kind === "files") && (
                       <div key={tab.id} className={tab.id === active ? "h-full" : "hidden"}>
-                        <TerminalTab tab={tab} visible={tab.id === active} />
+                        {tab.kind === "files" ? (
+                          <FilesTab tab={tab} visible={tab.id === active} />
+                        ) : (
+                          <TerminalTab tab={tab} visible={tab.id === active} />
+                        )}
                       </div>
                     ),
                 )}
-                {activeTab?.kind === "terminal" ? null : activeTab ? (
+                {activeTab?.kind === "terminal" || activeTab?.kind === "files" ? null : activeTab ? (
                   <ErrorBoundary key={activeTab.id}>
                     {activeTab.kind === "start" ? <StartTab app={app} /> : <LogTab />}
                   </ErrorBoundary>
@@ -245,6 +255,7 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
       <DeleteSessionDialog />
       <ConnectDialog />
       <TerminalDialogs />
+      <FilesDialogs />
       <AboutDialog app={app} />
     </I18nContext.Provider>
   );
@@ -255,7 +266,8 @@ function describeTab(tab: Tab, { t }: I18n): TabInfo {
   const icon = "size-3.5 shrink-0";
   switch (tab.kind) {
     case "terminal":
-      return { id, title: tab.title, icon: <TerminalMark panes={tab.panes} /> };
+    case "files":
+      return { id, title: tab.title, icon: <ConnectionMark tab={tab} /> };
     case "start":
       return { id, title: t("shell.start_tab"), icon: <House className={icon} /> };
     case "log":

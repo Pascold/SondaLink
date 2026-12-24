@@ -1,6 +1,7 @@
-import { Loader2, Unplug } from "lucide-react";
+import { Folder, Loader2, PanelLeftClose, PanelLeftOpen, Unplug } from "lucide-react";
 import { useEffect, useRef } from "react";
 
+import { FilePanel } from "@/components/files/FilePanel";
 import { ConnectBody } from "@/components/sessions/ConnectBody";
 import { ErrorBoundary } from "@/components/shell/ErrorBoundary";
 import { Button } from "@/components/ui/button";
@@ -14,17 +15,20 @@ import {
 } from "@/components/ui/context-menu";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { useI18n } from "@/lib/i18n";
-import { useKeysLabels } from "@/lib/keymap";
+import { useKeysLabels, withKeys } from "@/lib/keymap";
 import { isMac } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { useConnect } from "@/stores/connect";
-import type { Tab } from "@/stores/tabs";
-import { closePane, reconnect, split, useTerminals } from "@/stores/terminals";
+import { useFiles } from "@/stores/files";
+import type { PageKind, Tab } from "@/stores/tabs";
+import { closePane, reconnect, split, toggleFiles, useTerminals } from "@/stores/terminals";
 
 import { SearchBar } from "./SearchBar";
 
-/** One terminal or two. It stays there while another tab is shown. */
+/** One terminal or two, and the files of the server beside them. It stays there while another tab is shown. */
 export function TerminalTab({ tab, visible }: { tab: Extract<Tab, { kind: "terminal" }>; visible: boolean }) {
+  const { t } = useI18n();
+  const keys = useKeysLabels();
   const [first, second] = tab.panes;
   const pane = (id: string) => (
     <ErrorBoundary key={id}>
@@ -33,7 +37,7 @@ export function TerminalTab({ tab, visible }: { tab: Extract<Tab, { kind: "termi
   );
   // The group stays when the second one comes or goes: a terminal that
   // moved to another parent would lose the keyboard.
-  return (
+  const terminals = (
     <ResizablePanelGroup orientation={tab.direction ?? "horizontal"} className="h-full">
       <ResizablePanel key={first} id={first} minSize="15%">
         {pane(first)}
@@ -45,6 +49,38 @@ export function TerminalTab({ tab, visible }: { tab: Extract<Tab, { kind: "termi
         </ResizablePanel>
       )}
     </ResizablePanelGroup>
+  );
+  const showFiles = tab.showFiles && tab.files !== undefined;
+  const label = withKeys(t(showFiles ? "files.hide" : "files.show"), keys("files.toggle"));
+  const Toggle = showFiles ? PanelLeftClose : PanelLeftOpen;
+  return (
+    <div className="flex h-full">
+      <div className="flex w-7 shrink-0 flex-col items-center border-r bg-sidebar py-1">
+        <button
+          type="button"
+          title={label}
+          aria-label={label}
+          aria-expanded={showFiles}
+          onClick={() => toggleFiles(tab.id)}
+          className="grid size-6 place-items-center rounded-sm text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+        >
+          <Toggle className="size-4" />
+        </button>
+      </div>
+      <ResizablePanelGroup orientation="horizontal" className="min-w-0 flex-1">
+        {showFiles && (
+          <ResizablePanel key="files" id="files" defaultSize={260} minSize={160} groupResizeBehavior="preserve-pixel-size">
+            <ErrorBoundary>
+              <FilePanel id={tab.files ?? ""} pane={tab.focused} onClose={() => toggleFiles(tab.id)} />
+            </ErrorBoundary>
+          </ResizablePanel>
+        )}
+        {showFiles && <ResizableHandle />}
+        <ResizablePanel key="terminals" id="terminals" minSize={160}>
+          {terminals}
+        </ResizablePanel>
+      </ResizablePanelGroup>
+    </div>
   );
 }
 
@@ -168,17 +204,31 @@ function TerminalPane({ id, visible, alone, focused }: PaneProps) {
   );
 }
 
-/** The mark of a terminal tab: busy, open or ended. */
-export function TerminalMark({ panes }: { panes: string[] }) {
+/** The mark of a tab with connections: busy, open or ended. */
+export function ConnectionMark({ tab }: { tab: Exclude<Tab, { kind: PageKind }> }) {
+  const request = useFiles((s) => (tab.kind === "files" ? s.panels[tab.remote]?.remote?.request : undefined));
+  const panes = useTerminals((s) => s.panes);
   const state = useConnect((s) => {
-    const all = panes.map((id) => s.connections[useTerminals.getState().panes[id]?.request ?? -1]);
+    const all =
+      tab.kind === "files"
+        ? [s.connections[request ?? -1]]
+        : tab.panes.map((id) => s.connections[panes[id]?.request ?? -1]);
     if (all.some((c) => c && !c.outcome)) return "busy";
     return all.some((c) => c?.outcome && "ok" in c.outcome && !c.ended) ? "open" : "ended";
   });
   if (state === "busy") return <Loader2 className="size-3.5 shrink-0 animate-spin" />;
+  const color = state === "open" ? "bg-success" : "bg-muted-foreground/50";
+  if (tab.kind === "files") {
+    return (
+      <span className="relative shrink-0">
+        <Folder className="size-3.5" />
+        <span className={cn("absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full", color)} />
+      </span>
+    );
+  }
   return (
     <span className="grid size-3.5 shrink-0 place-items-center">
-      <span className={cn("size-2 rounded-full", state === "open" ? "bg-success" : "bg-muted-foreground/50")} />
+      <span className={cn("size-2 rounded-full", color)} />
     </span>
   );
 }

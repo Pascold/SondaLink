@@ -12,6 +12,7 @@
     "licenses": "node scripts/licenses.mjs"
   },
   "dependencies": {
+    "@tanstack/react-virtual": "^3.15.4",
     "@tauri-apps/api": "^2.13.0",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-search": "^0.16.0",

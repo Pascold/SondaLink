@@ -141,6 +141,9 @@ pub struct AppConfig {
     /// the command has no shortcut.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub shortcuts: BTreeMap<String, String>,
+    /// Folders of this computer the user comes back to.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bookmarks: Vec<String>,
     #[serde(skip_serializing_if = "TerminalConfig::is_default")]
     pub terminal: TerminalConfig,
     /// The saved servers. Last, as TOML wants tables after values.
@@ -155,6 +158,7 @@ impl Default for AppConfig {
             language: None,
             theme: Theme::default(),
             shortcuts: BTreeMap::new(),
+            bookmarks: Vec::new(),
             terminal: TerminalConfig::default(),
             sessions: Vec::new(),
         }
@@ -188,6 +192,7 @@ impl AppConfig {
         let mut config: AppConfig = table.try_into()?;
         config.config_version = CONFIG_VERSION;
         config.terminal = config.terminal.sane();
+        config.bookmarks = session::sane_bookmarks(config.bookmarks);
         config.give_ids();
         Ok(config)
     }
@@ -227,13 +232,15 @@ impl AppConfig {
     ///
     /// Every added session gets a new id. An id from the file could belong
     /// to a session here, whose saved password would then go to the server
-    /// the file names.
+    /// the file names. Bookmarks of this computer stay as they are: the
+    /// file may come from another one.
     pub fn import(&mut self, file: AppConfig) -> usize {
         let before = self.sessions.len();
         for session in file.sessions {
             if self.sessions.iter().any(|known| {
                 known.same_as(&Session {
                     save_password: known.save_password,
+                    bookmarks: known.bookmarks.clone(),
                     ..session.clone()
                 })
             }) {

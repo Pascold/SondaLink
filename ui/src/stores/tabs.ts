@@ -15,7 +15,13 @@ export type Tab =
       direction?: "horizontal" | "vertical";
       /** The pane that has the keyboard, or had it last. */
       focused: string;
-    };
+      /** The file panel beside the terminals is shown. */
+      showFiles: boolean;
+      /** That panel, once it was opened. */
+      files?: string;
+    }
+  /** Files of this computer and of a server, side by side. */
+  | { id: string; kind: "files"; title: string; local: string; remote: string };
 
 type TerminalTab = Extract<Tab, { kind: "terminal" }>;
 

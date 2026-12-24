@@ -140,6 +140,20 @@ export interface TerminalEvents {
   link: (url: string | null) => void;
   openLink: (url: string) => void;
   problem: (key: "terminal.clipboard_failed", error: unknown) => void;
+  /** The shell told the folder it is in. */
+  folder: (path: string) => void;
+}
+
+/** The folder in `file://host/path`, as shells report theirs. */
+function reportedFolder(url: string): string | null {
+  const path = /^file:\/\/[^/]*(\/.*)$/.exec(url)?.[1];
+  if (!path || path.length > 4096) return null;
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    // Some shells send the path as it is.
+    return path;
+  }
 }
 
 const views = new Set<TerminalView>();
@@ -223,6 +237,11 @@ export class TerminalView {
     });
     this.term.parser.registerOscHandler(52, (data) => {
       this.serverClipboard(data);
+      return true;
+    });
+    this.term.parser.registerOscHandler(7, (data) => {
+      const path = reportedFolder(data);
+      if (path) events.folder(path);
       return true;
     });
     // Everything pasted goes through `paste`, however it was asked for.
@@ -379,6 +398,12 @@ export class TerminalView {
       (text) => this.paste(text),
       (error) => this.events.problem("terminal.clipboard_failed", error),
     );
+  }
+
+  /** Types text without running it. */
+  insert(text: string) {
+    this.type(text, false);
+    this.term.focus();
   }
 
   copy() {

@@ -6,7 +6,8 @@ import { api, type FormError, type Place, type Session } from "@/lib/api";
 import { TerminalView } from "@/lib/terminal";
 
 import { useApp } from "./app";
-import { connectionOf, dropConnection, newConnection, updateConnection, useConnect } from "./connect";
+import { connectionOf, dropConnection, isConnected, newConnection, updateConnection, useConnect } from "./connect";
+import { changeLook, dropPanel, goExact, openBeside, openFilesAt, panelOf, reconnectFiles, useFiles } from "./files";
 import { useSettings } from "./settings";
 import { type Tab, useTabs } from "./tabs";
 
@@ -21,6 +22,8 @@ export interface Pane {
   request: number;
   /** It was connected before: there is something on the screen. */
   used: boolean;
+  /** The folder its shell told last. */
+  folder: string | null;
 }
 
 interface TerminalsStore {
@@ -53,8 +56,7 @@ function changePane(id: string, change: Partial<Pane>) {
 
 /** The connection is there and the shell runs. */
 export function isOpen(pane: Pane): boolean {
-  const connection = connectionOf(pane.request);
-  return !!connection?.outcome && "ok" in connection.outcome && !connection.ended;
+  return isConnected(pane.request);
 }
 
 function newPane({ place, server, user }: Pick<Pane, "place" | "server" | "user">): Pane {
@@ -66,8 +68,14 @@ function newPane({ place, server, user }: Pick<Pane, "place" | "server" | "user"
     link: (url) => useTerminals.setState({ link: url === null ? null : { pane: id, url } }),
     openLink: (url) => api.openLink(url).catch((error) => problem("terminal.link_failed", error)),
     problem,
+    folder: (folder) => {
+      changePane(id, { folder });
+      const tab = tabOfPane(id);
+      const files = tab?.files === undefined ? undefined : panelOf(tab.files);
+      if (files?.follow && tab?.focused === id) void goExact(files.id, folder);
+    },
   });
-  const pane: Pane = { id, place, server, user, view, request: newConnection(server), used: false };
+  const pane: Pane = { id, place, server, user, view, request: newConnection(server), used: false, folder: null };
   useTerminals.setState(({ panes }) => ({ panes: { ...panes, [id]: pane } }));
   return pane;
 }
@@ -93,19 +101,27 @@ function connect(id: string, place: Place) {
 function open(place: Pane["place"], session: Session) {
   const { name, host, port, user } = session;
   const pane = newPane({ place, server: { name, host, port }, user });
-  useTabs.getState().add({ id: pane.id, kind: "terminal", title: name, panes: [pane.id], focused: pane.id });
+  useTabs.getState().add({
+    id: pane.id,
+    kind: "terminal",
+    title: name,
+    panes: [pane.id],
+    focused: pane.id,
+    showFiles: useFiles.getState().beside,
+  });
   // Once it is on the screen its size is known.
   window.setTimeout(() => connect(pane.id, place));
 }
 
 export const openSession = (session: Session) => open({ kind: "saved", id: session.id }, session);
 
-/** Opens a terminal on an address such as `me@host:22`; resolves to what is
- *  wrong with it, or `null`. */
+/** Opens a terminal on an address such as `me@host:22`, or the files for
+ *  `sftp://me@host/folder`; resolves to what is wrong with it, or `null`. */
 export async function openAddress(text: string): Promise<FormError | null> {
   try {
-    const { session, password } = await api.readAddress(text);
-    open({ kind: "unsaved", session, password }, session);
+    const { session, password, files, folder } = await api.readAddress(text);
+    if (files) openFilesAt(session, password, folder);
+    else open({ kind: "unsaved", session, password }, session);
     return null;
   } catch (error) {
     return error as FormError;
@@ -120,7 +136,7 @@ export function reconnect(id: string) {
   if (!pane || (connection && !connection.ended && !(connection.outcome && "error" in connection.outcome))) return;
   dropConnection(pane.request);
   if (pane.used) pane.view.startOver();
-  changePane(id, { request: newConnection(pane.server) });
+  changePane(id, { request: newConnection(pane.server), folder: null });
   connect(id, pane.place);
 }
 
@@ -166,10 +182,14 @@ function askToClose(panes: string[], close: () => void) {
 
 export function closeTab(id: string) {
   const tab = useTabs.getState().tabs.find((tab) => tab.id === id);
+  if (tab?.kind === "files") [tab.local, tab.remote].forEach(dropPanel);
   if (tab?.kind !== "terminal") return useTabs.getState().close(id);
   askToClose(tab.panes, () => {
+    // The panel may have been opened while the question was there.
+    const files = tabOfPane(tab.panes[0])?.files;
     useTabs.getState().close(id);
     tab.panes.forEach(removePane);
+    if (files !== undefined) dropPanel(files);
   });
 }
 
@@ -200,6 +220,31 @@ export function focusOtherPane() {
   if (other) paneOf(other)?.view.focus();
 }
 
+/** Opens the file panel of a tab on the connection of `pane`, or connects
+ *  it again. */
+function connectBeside(tab: TerminalTab, pane: Pane) {
+  if (!tab.showFiles) return;
+  const files = tab.files === undefined ? undefined : panelOf(tab.files);
+  if (!files) {
+    const { place, server, user } = pane;
+    useTabs.getState().change(tab.id, { files: openBeside({ place, server, user }, pane.request) });
+  } else if (files.remote && !isConnected(files.remote.request)) reconnectFiles(files.id, pane.request);
+}
+
+/** Shows or hides the file panel beside the terminals of a tab. New tabs
+ *  do the same. */
+export function toggleFiles(id?: string) {
+  const { tabs, active, change } = useTabs.getState();
+  const tab = tabs.find((tab) => tab.id === (id ?? active));
+  if (tab?.kind !== "terminal") return;
+  const showFiles = !tab.showFiles;
+  change(tab.id, { showFiles });
+  changeLook({ beside: showFiles });
+  const pane = tab.panes.map(paneOf).find((pane) => pane && isOpen(pane));
+  if (pane) connectBeside({ ...tab, showFiles }, pane);
+  if (!showFiles) paneOf(tab.focused)?.view.focus();
+}
+
 // Terminals follow their connections.
 useConnect.subscribe(({ connections }, before) => {
   if (connections === before.connections) return;
@@ -210,6 +255,8 @@ useConnect.subscribe(({ connections }, before) => {
     if (now.outcome && "ok" in now.outcome && !then?.outcome) {
       pane.view.connected(pane.request);
       changePane(pane.id, { used: true });
+      const tab = tabOfPane(pane.id);
+      if (tab) connectBeside(tab, pane);
       if (activePane()?.id === pane.id) window.setTimeout(() => pane.view.focus());
     }
     if (now.ended && !then?.ended) pane.view.disconnected();

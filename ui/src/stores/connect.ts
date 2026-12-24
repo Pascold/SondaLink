@@ -1,4 +1,4 @@
-// Connections: tests and terminals. They run on the Rust side; their
+// Connections: tests, terminals and files. They run on the Rust side; their
 // steps, questions and end come as events.
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
@@ -30,7 +30,7 @@ export interface Connection {
   question: { id: number; question: Question } | null;
   /** Whether it worked, once that is known. */
   outcome: Outcome | null;
-  /** How a terminal that was open ended. */
+  /** How it ended after it was open. */
   ended: Ended | null;
 }
 
@@ -43,6 +43,12 @@ interface ConnectStore {
 export const useConnect = create<ConnectStore>(() => ({ connections: {}, testing: null }));
 
 export const connectionOf = (request: number): Connection | undefined => useConnect.getState().connections[request];
+
+/** It is open. */
+export function isConnected(request: number): boolean {
+  const connection = connectionOf(request);
+  return !!connection?.outcome && "ok" in connection.outcome && !connection.ended;
+}
 
 let lastRequest = 0;
 

@@ -18,7 +18,7 @@ use crate::sessions::{Connections, FormError, SessionView};
 /// More than anyone copies on purpose.
 const LARGEST_CLIPBOARD: usize = 16 << 20;
 
-/// What a terminal connects to.
+/// What a terminal or a file panel connects to.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Place {
@@ -29,8 +29,36 @@ pub enum Place {
         session: SessionView,
         password: Secret,
     },
-    /// The connection of another terminal.
+    /// The connection of another terminal or file panel.
     Beside { request: RequestId },
+}
+
+impl Place {
+    /// The server to log in to. There is none beside another terminal,
+    /// where nobody logs in. The error is a translated message.
+    pub fn target(self, state: &AppState) -> Result<Target, String> {
+        let gone = || state.message("session.gone", "");
+        match self {
+            Place::Saved { id } => Ok(Target {
+                session: state.config().session(&id).cloned().ok_or_else(gone)?,
+                typed: None,
+                can_remember: state.can_save(),
+            }),
+            Place::Unsaved { session, password } => {
+                let session = Session::from(session);
+                let port = session.port.to_string();
+                Ok(Target {
+                    session: Session {
+                        save_password: false,
+                        ..session.checked(&port).map_err(|_| gone())?
+                    },
+                    typed: Some(password),
+                    can_remember: false,
+                })
+            }
+            Place::Beside { .. } => Err(gone()),
+        }
+    }
 }
 
 /// A server typed as an address.
@@ -39,15 +67,19 @@ pub struct Address {
     session: SessionView,
     /// The password that was in the address, back where it came from.
     password: String,
+    /// It asks for files and not for a terminal.
+    files: bool,
+    folder: String,
 }
 
 #[tauri::command]
 pub fn read_address(address: Secret) -> Result<Address, FormError> {
-    let (session, password) =
-        Session::from_address(address.expose()).map_err(FormError::invalid)?;
+    let read = Session::from_address(address.expose()).map_err(FormError::invalid)?;
     Ok(Address {
-        session: SessionView::from(&session),
-        password: password.expose().to_owned(),
+        session: SessionView::from(&read.session),
+        password: read.password.expose().to_owned(),
+        files: read.files,
+        folder: read.folder,
     })
 }
 
@@ -67,31 +99,10 @@ pub fn open_terminal(
             tracing::error!("output of a terminal was lost: {error}");
         }
     });
-    let gone = || state.message("session.gone", "");
     let worker = connections.worker();
     match place {
-        Place::Saved { id } => {
-            let target = Target {
-                session: state.config().session(&id).cloned().ok_or_else(gone)?,
-                typed: None,
-                can_remember: state.can_save(),
-            };
-            worker.open(request, target, size, output);
-        }
-        Place::Unsaved { session, password } => {
-            let session = Session::from(session);
-            let port = session.port.to_string();
-            let target = Target {
-                session: Session {
-                    save_password: false,
-                    ..session.checked(&port).map_err(|_| gone())?
-                },
-                typed: Some(password),
-                can_remember: false,
-            };
-            worker.open(request, target, size, output);
-        }
         Place::Beside { request: beside } => worker.open_beside(request, beside, size, output),
+        place => worker.open(request, place.target(&state)?, size, output),
     }
     Ok(())
 }

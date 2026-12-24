@@ -76,6 +76,8 @@ function DialogContent({
           props.onOpenAutoFocus?.(event)
         }}
         onCloseAutoFocus={(event) => {
+          props.onCloseAutoFocus?.(event)
+          if (event.defaultPrevented) return
           event.preventDefault()
           const target =
             before.current?.isConnected && before.current !== document.body

@@ -14,6 +14,7 @@ import type { Session } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { testSession } from "@/stores/connect";
+import { openFiles } from "@/stores/files";
 import { openSession } from "@/stores/terminals";
 import { duplicateSession, newSession, useSessions } from "@/stores/sessions";
 
@@ -54,8 +55,8 @@ function rowsOf(sessions: Session[], closed: string[], search: string, language:
   ];
 }
 
-/** The saved sessions. Arrow keys move, Enter connects, F2
- *  edits, Delete deletes. */
+/** The saved sessions. Arrow keys move, Enter connects, Shift+Enter
+ *  opens the files, F2 edits, Delete deletes. */
 export function SessionList() {
   const { t, tf, language } = useI18n();
   const sessions = useSessions((s) => s.sessions);
@@ -109,6 +110,7 @@ export function SessionList() {
         break;
       case "Enter":
         if (row.kind === "folder") setOpen(row.name, !row.open);
+        else if (event.shiftKey) openFiles(row.session);
         else openSession(row.session);
         break;
       case "F2":
@@ -212,6 +214,7 @@ export function SessionList() {
               </ContextMenuTrigger>
               <ContextMenuContent>
                 <ContextMenuItem onSelect={() => openSession(session)}>{t("session.connect")}</ContextMenuItem>
+                <ContextMenuItem onSelect={() => openFiles(session)}>{t("session.open_files")}</ContextMenuItem>
                 <ContextMenuItem onSelect={() => testSession(session)}>{t("session.test")}</ContextMenuItem>
                 <ContextMenuItem onSelect={() => edit(session)}>{t("session.edit")}</ContextMenuItem>
                 <ContextMenuItem

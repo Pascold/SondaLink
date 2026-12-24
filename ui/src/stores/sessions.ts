@@ -41,6 +41,7 @@ export function newSession(folder = "") {
       auth: "password",
       keyFile: "",
       savePassword: false,
+      bookmarks: [],
     },
   });
 }

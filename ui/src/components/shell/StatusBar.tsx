@@ -5,6 +5,7 @@ import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useApp } from "@/stores/app";
 import { useConnect } from "@/stores/connect";
+import { useFiles } from "@/stores/files";
 import { useTabs } from "@/stores/tabs";
 import { useTerminals } from "@/stores/terminals";
 
@@ -12,12 +13,11 @@ import { useTerminals } from "@/stores/terminals";
  *  the version. */
 export function StatusBar({ app }: { app: AppInfo }) {
   const { t, tf } = useI18n();
-  const pane = useTabs(({ tabs, active }) => {
-    const tab = tabs.find((tab) => tab.id === active);
-    return tab?.kind === "terminal" ? tab.focused : "";
-  });
-  const terminal = useTerminals((s) => s.panes[pane]);
-  const connection = useConnect((s) => (terminal ? s.connections[terminal.request] : undefined));
+  const tab = useTabs(({ tabs, active }) => tabs.find((tab) => tab.id === active));
+  const pane = useTerminals((s) => (tab?.kind === "terminal" ? s.panes[tab.focused] : undefined));
+  const remote = useFiles((s) => (tab?.kind === "files" ? s.panels[tab.remote]?.remote : undefined));
+  const place = pane ?? remote;
+  const connection = useConnect((s) => (place ? s.connections[place.request] : undefined));
   const server = connection?.outcome && "ok" in connection.outcome && !connection.ended ? connection.outcome.ok : null;
   const notice = useApp((s) => s.notice);
   const text = notice && ("text" in notice ? notice.text : tf(notice.key, notice.args));
@@ -25,11 +25,11 @@ export function StatusBar({ app }: { app: AppInfo }) {
   const Icon = info ? Info : CircleAlert;
   return (
     <footer className="flex h-6 shrink-0 items-center gap-3 border-t bg-sidebar px-2.5 text-xs text-muted-foreground">
-      {server && terminal ? (
+      {server && place ? (
         <span className="flex min-w-0 items-center gap-1.5">
           <PlugZap className="size-3.5 shrink-0 text-success" />
           <span className="selectable truncate">
-            {terminal.user}@{terminal.server.host}:{terminal.server.port} · {server.software}
+            {place.user}@{place.server.host}:{place.server.port} · {server.software}
           </span>
         </span>
       ) : (

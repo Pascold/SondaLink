@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::files::name;
 use crate::secrets::Secret;
 
 pub const SSH_PORT: u16 = 22;
@@ -47,6 +48,9 @@ pub struct Session {
     pub key_file: String,
     /// Keep the password or passphrase in the system password store.
     pub save_password: bool,
+    /// Folders of the server the user comes back to.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bookmarks: Vec<String>,
 }
 
 impl Default for Session {
@@ -61,12 +65,40 @@ impl Default for Session {
             auth: Auth::default(),
             key_file: String::new(),
             save_password: false,
+            bookmarks: Vec::new(),
         }
     }
 }
 
+/// The most bookmarks one place can have.
+const MOST_BOOKMARKS: usize = 200;
+
+/// Bookmarks without doubles and without anything that is no path.
+pub fn sane_bookmarks(bookmarks: Vec<String>) -> Vec<String> {
+    let mut sane: Vec<String> = Vec::new();
+    for path in bookmarks {
+        let good = !path.is_empty() && path.len() <= 4096 && !has_control(&path);
+        if good && !sane.contains(&path) && sane.len() < MOST_BOOKMARKS {
+            sane.push(path);
+        }
+    }
+    sane
+}
+
+/// A server typed as an address.
+#[derive(Debug)]
+pub struct Address {
+    pub session: Session,
+    /// Empty if there was none in it.
+    pub password: Secret,
+    /// It asks for files and not for a terminal.
+    pub files: bool,
+    /// The folder it names, empty for none.
+    pub folder: String,
+}
+
 /// Replaces `%40` and the like in a part of a URL.
-fn decode_percent(text: &str) -> String {
+fn decode_percent(text: &str) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(text.len());
     let mut rest = text.as_bytes();
     while let Some((&first, after)) = rest.split_first() {
@@ -82,7 +114,7 @@ fn decode_percent(text: &str) -> String {
             None => after,
         };
     }
-    String::from_utf8_lossy(&bytes).into_owned()
+    bytes
 }
 
 /// A wrong field of the session form.
@@ -152,6 +184,7 @@ impl Session {
             auth: self.auth,
             key_file: String::new(),
             save_password: self.save_password && self.auth.has_secret(),
+            bookmarks: sane_bookmarks(self.bookmarks.clone()),
         };
         if !valid_host(&session.host) {
             problems.push(Problem::Host);
@@ -179,21 +212,33 @@ impl Session {
         }
     }
 
-    /// The server of an address typed as `user@host`, `user@host:port` or
-    /// `ssh://user@host:port`, and the password if one was in it.
-    pub fn from_address(address: &str) -> Result<(Session, Secret), Vec<Problem>> {
+    /// Reads an address typed as `user@host`, `user@host:port`,
+    /// `ssh://user@host:port` or `sftp://user@host:port/folder`.
+    pub fn from_address(address: &str) -> Result<Address, Vec<Problem>> {
         let address = address.trim();
-        let (is_url, rest) = match address.split_once("://") {
-            Some((scheme, rest)) if scheme.eq_ignore_ascii_case("ssh") => {
-                (true, rest.split(['/', '?', '#']).next().unwrap_or_default())
-            }
+        let (is_url, files, rest) = match address.split_once("://") {
+            Some((scheme, rest)) if scheme.eq_ignore_ascii_case("ssh") => (true, false, rest),
+            Some((scheme, rest)) if scheme.eq_ignore_ascii_case("sftp") => (true, true, rest),
             Some(_) => return Err(vec![Problem::Address]),
-            None => (false, address),
+            None => (false, false, address),
+        };
+        let (rest, path) = match rest.find(['/', '?', '#']) {
+            Some(end) if is_url => rest.split_at(end),
+            _ => (rest, ""),
+        };
+        // `/~/x` is a folder in the home folder, and `/` alone means that
+        // none was named.
+        let folder = match path.strip_prefix("/~") {
+            Some(home) if home.is_empty() || home.starts_with('/') => {
+                path.strip_prefix('/').unwrap_or_default()
+            }
+            _ if path == "/" => "",
+            _ => path,
         };
         let (login, place) = rest.rsplit_once('@').unwrap_or(("", rest));
         let (user, password) = login.split_once(':').unwrap_or((login, ""));
         let decode = |text: &str| match is_url {
-            true => decode_percent(text),
+            true => String::from_utf8_lossy(&decode_percent(text)).into_owned(),
             false => text.to_owned(),
         };
         // The colons of an IPv6 address are no port.
@@ -206,7 +251,15 @@ impl Session {
             user: decode(user),
             ..Session::default()
         };
-        Ok((session.checked(port)?, decode(password).into()))
+        Ok(Address {
+            session: session.checked(port)?,
+            password: decode(password).into(),
+            files,
+            folder: match files {
+                true => name::escape(&decode_percent(folder)),
+                false => String::new(),
+            },
+        })
     }
 
     /// Everything but the id is the same.
@@ -292,8 +345,10 @@ mod tests {
     #[test]
     fn addresses_are_understood() {
         let read = |address: &str| {
-            let (s, password) = Session::from_address(address).unwrap();
-            (s.user, s.host, s.port, password.expose().to_owned())
+            let read = Session::from_address(address).unwrap();
+            assert!(!read.files);
+            let (s, password) = (read.session, read.password.expose().to_owned());
+            (s.user, s.host, s.port, password)
         };
         let expect = |user: &str, host: &str, port, password: &str| {
             (user.to_owned(), host.to_owned(), port, password.to_owned())
@@ -312,10 +367,33 @@ mod tests {
             ("me@", Problem::Host),
             ("me@host:0", Problem::Port),
             ("https://me@host", Problem::Address),
+            ("sftp://host/me@x", Problem::User),
         ] {
             let problems = Session::from_address(address).unwrap_err();
             assert_eq!(problems, [problem], "{address}");
         }
+    }
+
+    #[test]
+    fn addresses_can_name_a_folder() {
+        for (address, folder) in [
+            ("sftp://me@host", ""),
+            ("sftp://me@host/", ""),
+            ("sftp://me:pw@host:23/srv/a%20b@c", "/srv/a b@c"),
+            ("SFTP://me@host/~/x", "~/x"),
+            ("sftp://me@host/~", "~"),
+            ("sftp://me@host/~x", "/~x"),
+        ] {
+            let read = Session::from_address(address).unwrap();
+            assert!(read.files);
+            assert_eq!((&*read.session.host, &*read.folder), ("host", folder));
+        }
+    }
+
+    #[test]
+    fn bookmarks_are_tidied_up() {
+        let bookmarks = ["/a", "", "/b", "/a", "/x\ny"].map(String::from);
+        assert_eq!(sane_bookmarks(bookmarks.into()), ["/a", "/b"]);
     }
 
     #[test]
