@@ -41,6 +41,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checkboxes or a number, and deleting. Deleting asks first and counts what
   goes. It never follows symbolic links, and files of this computer go to
   the trash of the system.
+- Transfers over SFTP in both directions, files and whole folders, by
+  dragging between the panels, from the system into the window or with the
+  keyboard. They have connections of their own and send many requests at
+  once, so a slow line stays full; many small files share a connection.
+- A transfer queue with progress, speed and time left, that can be paused,
+  reordered and retried, with speed limits. It survives closing the program
+  and never contains passwords.
+- A lost connection is made again, and files go on where they stopped if
+  they are still the same. Downloads replace a file only once they are
+  complete, and sizes are compared at the end.
+- A question when a file exists already, with an answer for one file or for
+  all, while the other files go on.
+- Moving files into another folder by dragging them onto it.
 - File names that are not valid UTF-8 stay as they are on the server.
   Characters that could disguise a name are shown as a sign.
 - The file panel can go to the folder of the terminal and follow it, when

@@ -24,8 +24,8 @@ transfer queue that keeps going while you work. It needs no installer: its
 window uses the web view the system already has.
 
 > **SondaLink is in early development.** There is no release yet. It
-> saves servers, opens SSH terminals and manages files over SFTP, but does not
-> transfer files yet. The features below are the plan for version 0.1.0; the
+> saves servers, opens SSH terminals, and manages and transfers files over
+> SFTP. The features below are the plan for version 0.1.0; the
 > [Roadmap](#roadmap) shows which parts are done.
 
 ## Features
@@ -40,7 +40,8 @@ Planned for version 0.1.0:
 - **Files next to the terminal**: the SFTP panel of the same server, or two
   panels, local and remote.
 - **Transfer queue** that survives a restart: pause, resume and retry, many
-  files at once, and no file replaced before its new version is complete.
+  files at once, and no file of yours replaced before its download is
+  complete.
 - **FTP and FTPS** with the same panels and the same queue.
 - **Host keys and certificates** are shown before you trust them, and a
   change is never accepted silently.
@@ -52,7 +53,7 @@ Planned for version 0.1.0:
 | Protocol | Status |
 |---|---|
 | SSH (terminal, tunnels) | The terminal works, tunnels are planned for 0.1.0 |
-| SFTP | Browsing and changing files works, transfers are planned for 0.1.0 |
+| SFTP | Works |
 | FTPS (explicit and implicit TLS) | Planned for 0.1.0 |
 | FTP | Planned for 0.1.0, with a warning: the password is not encrypted |
 
@@ -114,8 +115,7 @@ It opens where it was closed. This section grows with the
   connection is lost the screen stays, and `Enter` connects again.
 - **Files** of the server are beside its terminal, on the same connection
   (`Ctrl+Shift+E` hides them). *Open files* in the menu of a session opens a
-  tab with this computer on the left and the server on the right. Files are
-  not transferred yet.
+  tab with this computer on the left and the server on the right.
   - `Enter` opens a folder, `Backspace` goes up, `Alt+←` and `Alt+→` go back
     and forward, `F5` refreshes, `F2` renames, `Delete` deletes. `Ctrl+L`
     types a path, `Ctrl+F` filters, letters jump to a name.
@@ -126,6 +126,26 @@ It opens where it was closed. This section grows with the
   - *Go to the folder of the terminal* needs a shell that reports its folder.
     If yours does not, SondaLink shows the line that sets it up; it never runs
     it by itself.
+  - Dragging files onto a folder of the same panel moves them there, after a
+    question.
+- **Transfers**: drag files from one panel to the other, or from the system
+  into the window; onto a folder puts them into it. `Enter`, a double click
+  on a file and the arrow button do the same without dragging. Beside a
+  terminal, *Download…* asks for a folder, and *New → Upload files…* for the
+  files.
+  - The queue is at the bottom of the window (`Ctrl+Shift+J`), with what
+    waits, what failed and what is complete. It can be paused, one file or
+    all; `Alt+↑` and `Alt+↓` change the order, `Delete` cancels.
+  - A file that exists is asked about: overwrite, only if newer or of
+    another size, continue, keep both or skip, for one or for all. The other
+    files go on meanwhile.
+  - A lost connection is made again by itself, and a file goes on where it
+    stopped if it has not changed since. The queue is kept when SondaLink
+    closes; the next time it waits until you resume it.
+  - A download is written to a `.part` file, which takes the place of the old
+    file once it is complete. An upload writes to the file itself, so one
+    that is cut off leaves it incomplete until it goes on.
+  - Links to folders are not followed.
 - **Copy and paste** with `Ctrl+Shift+C` and `Ctrl+Shift+V` or the right mouse
   button; in a program that uses the mouse, hold `Shift`. SondaLink asks
   before it pastes several lines that the shell would run at once.
@@ -141,9 +161,9 @@ It opens where it was closed. This section grows with the
 - **Export and import** (*File* menu): the settings and sessions in one file,
   without passwords. An import adds its sessions to the ones you have.
 - **Settings** (*File → Settings*): the language, the theme (light, dark or
-  the one of the system), the font and colours of terminals, and every
-  keyboard shortcut. A change applies and is
-  saved at once.
+  the one of the system), the font and colours of terminals, the number of
+  connections and speed limits of transfers, and every keyboard shortcut. A
+  change applies and is saved at once.
 - **Program log** (*Help → Program log*): warnings and errors since the
   start, for bug reports. The log of the run before is kept next to it.
 
@@ -158,6 +178,7 @@ It opens where it was closed. This section grows with the
 | `Ctrl+Shift+F` | Find in the terminal |
 | `Ctrl+Shift+D`, `Ctrl+Shift+O` | Split the terminal, go to the other one |
 | `Ctrl+Shift+E` | Show or hide the files beside the terminal |
+| `Ctrl+Shift+J` | Show or hide the transfer queue |
 | `Ctrl+Shift+B` | Show or hide the side panel |
 | `Ctrl+,` | Settings |
 | `Ctrl+Shift+Q` | Quit |
@@ -177,6 +198,9 @@ On macOS it is `Cmd` instead of `Ctrl`.
 | `config.toml` | Settings, sessions and bookmarks, without passwords |
 | `config.toml.bak` | A copy of settings that could not be read |
 | `known_hosts.toml` | The servers you trust, with the fingerprints of their keys |
+| `queue.json` | Transfers that are not complete: names, folders and servers, without passwords |
+| `queue.lock` | Empty; keeps a second SondaLink from using the same queue |
+| `queue.broken.json` | A queue that could not be read |
 | `window.toml` | Size and position of the window |
 | `sondalink.log`, `sondalink.old.log` | The log of this run and of the one before |
 
@@ -188,7 +212,7 @@ Windows Credential Manager, the macOS Keychain or the Secret Service on
 Linux. Deleting a session deletes its password too.
 
 The web view keeps a folder of its own, with the width of the side panel, the
-closed session folders, the look of the file panels and the last folder of this
+size of the queue, the closed session folders, the look of the file panels and the last folder of this
 computer:
 
 | System | Web view folder |
@@ -201,7 +225,8 @@ computer:
 
 SondaLink has no telemetry, no account and no server of its own. It connects
 only to the servers you enter, when you ask it to, and to the SSH agent of
-your computer. The links in the menu open in your browser.
+your computer. Transfers use connections of their own to the same servers, two
+unless you change it. The links in the menu open in your browser.
 
 On Windows the window is drawn by Microsoft Edge WebView2, a part of the
 system that can send
@@ -265,7 +290,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 - [x] Session manager with passwords in the system password store, SSH login
 - [x] Terminal
 - [x] SFTP files in two panels and next to the terminal
-- [ ] Transfer engine and queue
+- [x] Transfer engine and queue
 - [ ] FTP and FTPS
 - [ ] Editing files on the server, tunnels, jump host, folder comparison
 - [ ] Import from FileZilla, PuTTY, OpenSSH and MobaXterm

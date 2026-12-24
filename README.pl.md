@@ -24,8 +24,8 @@ która działa dalej, gdy pracujesz. Nie potrzebuje instalatora: jej okno
 korzysta z web view, który system już ma.
 
 > **SondaLink jest na wczesnym etapie prac.** Nie ma jeszcze wydania,
-> a program zapisuje serwery, otwiera terminale SSH i zarządza plikami przez
-> SFTP, ale jeszcze ich nie przesyła. Funkcje poniżej to plan wersji 0.1.0;
+> a program zapisuje serwery, otwiera terminale SSH oraz zarządza plikami
+> i przesyła je przez SFTP. Funkcje poniżej to plan wersji 0.1.0;
 > [Plany](#plany) pokazują, co jest gotowe.
 
 ## Funkcje
@@ -40,8 +40,8 @@ Planowane w wersji 0.1.0:
 - **Pliki obok terminala**: panel SFTP tego samego serwera albo dwa panele,
   lokalny i zdalny.
 - **Kolejka przesyłania**, która przeżywa ponowne uruchomienie: pauza,
-  wznowienie i ponowienie, wiele plików naraz, a żaden plik nie jest
-  zastępowany, zanim jego nowa wersja będzie kompletna.
+  wznowienie i ponowienie, wiele plików naraz, a żaden Twój plik nie jest
+  zastępowany, zanim jego pobieranie się zakończy.
 - **FTP i FTPS** z tymi samymi panelami i tą samą kolejką.
 - **Klucze serwerów i certyfikaty** są pokazywane, zanim im zaufasz, a ich
   zmiana nigdy nie jest przyjmowana po cichu.
@@ -54,7 +54,7 @@ Planowane w wersji 0.1.0:
 | Protokół | Stan |
 |---|---|
 | SSH (terminal, tunele) | Działa terminal, tunele planowane w 0.1.0 |
-| SFTP | Działa przeglądanie i zmienianie plików, przesyłanie planowane w 0.1.0 |
+| SFTP | Działa |
 | FTPS (jawny i niejawny TLS) | Planowany w 0.1.0 |
 | FTP | Planowany w 0.1.0, z ostrzeżeniem: hasło nie jest szyfrowane |
 
@@ -117,7 +117,7 @@ gdzie zostało zamknięte. Ta sekcja będzie rosła razem z [planami](#plany).
   połączenia ekran zostaje, a `Enter` łączy ponownie.
 - **Pliki** serwera są obok jego terminala, na tym samym połączeniu
   (`Ctrl+Shift+E` je chowa). *Otwórz pliki* w menu sesji otwiera kartę z tym
-  komputerem po lewej i serwerem po prawej. Pliki nie są jeszcze przesyłane.
+  komputerem po lewej i serwerem po prawej.
   - `Enter` otwiera folder, `Backspace` idzie wyżej, `Alt+←` i `Alt+→`
     wstecz i dalej, `F5` odświeża, `F2` zmienia nazwę, `Delete` usuwa.
     `Ctrl+L` pozwala wpisać ścieżkę, `Ctrl+F` filtruje, litery przechodzą do
@@ -129,6 +129,25 @@ gdzie zostało zamknięte. Ta sekcja będzie rosła razem z [planami](#plany).
   - *Idź do folderu terminala* wymaga powłoki, która podaje swój folder. Jeśli
     Twoja tego nie robi, SondaLink pokaże linię, która to ustawia; nigdy nie
     uruchamia jej sam.
+  - Przeciągnięcie plików na folder w tym samym panelu przenosi je tam, po
+    pytaniu.
+- **Przesyłanie**: przeciągnij pliki z jednego panelu do drugiego albo z
+  systemu do okna; upuszczone na folder trafią do niego. Bez przeciągania
+  robią to `Enter`, dwuklik na pliku i przycisk ze strzałką. Obok terminala
+  *Pobierz…* pyta o folder, a *Nowy → Wyślij pliki…* o pliki.
+  - Kolejka jest na dole okna (`Ctrl+Shift+J`): to, co czeka, co się nie
+    udało i co jest zakończone. Można wstrzymać jeden plik albo wszystko;
+    `Alt+↑` i `Alt+↓` zmieniają kolejność, `Delete` anuluje.
+  - Gdy plik już istnieje, SondaLink pyta: nadpisać, tylko gdy nowszy albo ma
+    inny rozmiar, dokończyć, zachować oba czy pominąć, dla jednego albo dla
+    wszystkich. Pozostałe pliki idą w tym czasie dalej.
+  - Zerwane połączenie wraca samo, a plik jest kontynuowany od miejsca
+    przerwania, jeśli się nie zmienił. Kolejka zostaje po zamknięciu
+    SondaLink; następnym razem czeka, aż ją wznowisz.
+  - Pobierany plik powstaje jako `.part` i zastępuje stary dopiero, gdy jest
+    kompletny. Wysyłanie pisze wprost do pliku na serwerze, więc przerwane
+    zostawia go niepełnym, dopóki nie zostanie dokończone.
+  - Dowiązania do folderów są pomijane.
 - **Kopiowanie i wklejanie**: `Ctrl+Shift+C` i `Ctrl+Shift+V` albo prawy
   przycisk myszy; w programie, który używa myszy, przytrzymaj `Shift`.
   SondaLink pyta przed wklejeniem kilku wierszy, które powłoka uruchomiłaby
@@ -145,8 +164,9 @@ gdzie zostało zamknięte. Ta sekcja będzie rosła razem z [planami](#plany).
 - **Eksport i import** (menu *Plik*): ustawienia i sesje w jednym pliku, bez
   haseł. Import dodaje sesje do tych, które już są.
 - **Ustawienia** (*Plik → Ustawienia*): język, motyw (jasny, ciemny albo
-  systemowy), czcionka i kolory terminali oraz wszystkie skróty klawiszowe. Zmiana działa i zapisuje się od
-  razu.
+  systemowy), czcionka i kolory terminali, liczba połączeń i limity prędkości
+  przesyłania oraz wszystkie skróty klawiszowe. Zmiana działa i zapisuje się
+  od razu.
 - **Dziennik programu** (*Pomoc → Dziennik programu*): ostrzeżenia i błędy od
   uruchomienia, przydatne w zgłoszeniach. Obok zostaje dziennik z
   poprzedniego uruchomienia.
@@ -162,6 +182,7 @@ gdzie zostało zamknięte. Ta sekcja będzie rosła razem z [planami](#plany).
 | `Ctrl+Shift+F` | Znajdź w terminalu |
 | `Ctrl+Shift+D`, `Ctrl+Shift+O` | Podziel terminal, przejdź do drugiego |
 | `Ctrl+Shift+E` | Pokaż lub ukryj pliki obok terminala |
+| `Ctrl+Shift+J` | Pokaż lub ukryj kolejkę przesyłania |
 | `Ctrl+Shift+B` | Pokaż lub ukryj panel boczny |
 | `Ctrl+,` | Ustawienia |
 | `Ctrl+Shift+Q` | Zakończ |
@@ -181,6 +202,9 @@ Na macOS zamiast `Ctrl` jest `Cmd`.
 | `config.toml` | Ustawienia, sesje i zakładki, bez haseł |
 | `config.toml.bak` | Kopia ustawień, których nie udało się odczytać |
 | `known_hosts.toml` | Serwery, którym ufasz, z odciskami kluczy |
+| `queue.json` | Niezakończone przesyłanie: nazwy, foldery i serwery, bez haseł |
+| `queue.lock` | Pusty; pilnuje, żeby drugi SondaLink nie używał tej samej kolejki |
+| `queue.broken.json` | Kolejka, której nie udało się odczytać |
 | `window.toml` | Rozmiar i położenie okna |
 | `sondalink.log`, `sondalink.old.log` | Dziennik tego i poprzedniego uruchomienia |
 
@@ -191,8 +215,8 @@ Hasła są w magazynie systemu, jako wpisy `SondaLink`: w Menedżerze
 poświadczeń Windows, w pęku kluczy macOS albo w Secret Service na Linuksie.
 Usunięcie sesji usuwa też jej hasło.
 
-Web view ma własny folder, w nim szerokość panelu bocznego, zwinięte foldery
-sesji, wygląd paneli plików i ostatni folder tego komputera:
+Web view ma własny folder, w nim szerokość panelu bocznego, wysokość kolejki,
+zwinięte foldery sesji, wygląd paneli plików i ostatni folder tego komputera:
 
 | System | Folder web view |
 |---|---|
@@ -204,7 +228,8 @@ sesji, wygląd paneli plików i ostatni folder tego komputera:
 
 SondaLink nie ma telemetrii, kont ani własnego serwera. Łączy się tylko z
 serwerami, które podasz, i tylko na Twoje polecenie, oraz z agentem SSH
-na Twoim komputerze. Linki z menu otwierają się w przeglądarce.
+na Twoim komputerze. Przesyłanie ma własne połączenia z tymi samymi
+serwerami, dwa, jeśli tego nie zmienisz. Linki z menu otwierają się w przeglądarce.
 
 W systemie Windows okno rysuje Microsoft Edge WebView2, część systemu, która
 może wysyłać
@@ -268,7 +293,7 @@ kontenerze. Zobacz [CONTRIBUTING.md](CONTRIBUTING.md).
 - [x] Menedżer sesji z hasłami w systemowym magazynie haseł, logowanie SSH
 - [x] Terminal
 - [x] Pliki SFTP w dwóch panelach i obok terminala
-- [ ] Silnik przesyłania i kolejka
+- [x] Silnik przesyłania i kolejka
 - [ ] FTP i FTPS
 - [ ] Edycja plików na serwerze, tunele, host pośredni, porównywanie folderów
 - [ ] Import z FileZilli, PuTTY, OpenSSH i MobaXterm
