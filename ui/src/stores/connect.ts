@@ -38,9 +38,14 @@ interface ConnectStore {
   connections: Record<number, Connection>;
   /** The test whose window is open. */
   testing: number | null;
+  /** Connections that transfers make for themselves. */
+  background: Connection[];
 }
 
-export const useConnect = create<ConnectStore>(() => ({ connections: {}, testing: null }));
+/** Transfers number their connections from here on. */
+const FIRST_BACKGROUND = 2 ** 50;
+
+export const useConnect = create<ConnectStore>(() => ({ connections: {}, testing: null, background: [] }));
 
 export const connectionOf = (request: number): Connection | undefined => useConnect.getState().connections[request];
 
@@ -86,7 +91,29 @@ export function dropConnection(request: number) {
   });
 }
 
+/** Only the questions of these matter; the queue tells the rest. */
+function onBackground(event: Exclude<WorkerEvent, { event: "transfers" }>) {
+  if (event.event === "step") return;
+  const { request } = event;
+  const connection: Connection = {
+    request,
+    name: "",
+    host: "",
+    port: 0,
+    step: "loggingIn",
+    question: event.event === "asked" ? { id: event.id, question: event.question } : null,
+    outcome: null,
+    ended: null,
+  };
+  useConnect.setState(({ background }) => {
+    const others = background.filter((other) => other.request !== request);
+    return { background: connection.question ? [...others, connection] : others };
+  });
+}
+
 function onEvent(event: WorkerEvent) {
+  if (event.event === "transfers") return;
+  if (event.request >= FIRST_BACKGROUND) return onBackground(event);
   const { request } = event;
   switch (event.event) {
     case "step":
@@ -113,7 +140,17 @@ export function listenToWorker(): () => void {
 export function answer(connection: Connection, answer: Answer) {
   if (!connection.question) return;
   api.answer(connection.question.id, answer).catch(() => {});
-  updateConnection(connection.request, { question: null });
+  if (connection.request >= FIRST_BACKGROUND) forgetBackground(connection);
+  else updateConnection(connection.request, { question: null });
+}
+
+const forgetBackground = ({ request }: Connection) =>
+  useConnect.setState(({ background }) => ({ background: background.filter((other) => other.request !== request) }));
+
+/** Gives up on a login of transfers; the queue shows that it waits. */
+export function refuse(connection: Connection) {
+  if (connection.question) api.answer(connection.question.id, null).catch(() => {});
+  forgetBackground(connection);
 }
 
 /** Runs the last test again. */

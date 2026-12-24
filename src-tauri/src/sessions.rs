@@ -9,6 +9,7 @@ use sondalink_core::config::AppConfig;
 use sondalink_core::connect::{change_known_hosts, Answer};
 use sondalink_core::secrets::{KeyringStore, Secret, SecretStore};
 use sondalink_core::session::{self, Auth, Problem, Session};
+use sondalink_core::transfer::Transfers;
 use sondalink_core::worker::{Event, RequestId, Target, Worker};
 use sondalink_ssh::Ssh;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -24,6 +25,8 @@ const LARGEST_IMPORT: u64 = 16 << 20;
 
 /// Connections, and the store their passwords are in.
 pub struct Connections {
+    // Dropped before the worker it works with.
+    transfers: Transfers,
     worker: Worker,
     secrets: Arc<dyn SecretStore>,
 }
@@ -31,10 +34,10 @@ pub struct Connections {
 impl Connections {
     pub fn start(app: AppHandle) -> std::io::Result<Self> {
         let secrets: Arc<dyn SecretStore> = Arc::new(KeyringStore);
-        let known_hosts = app
-            .state::<AppState>()
-            .paths()
-            .map(|paths| paths.known_hosts_file());
+        let state = app.state::<AppState>();
+        let known_hosts = state.paths().map(|paths| paths.known_hosts_file());
+        let queue = state.paths().map(|paths| paths.queue_file());
+        let config = state.config().clone();
         let worker = Worker::start(Arc::new(Ssh), secrets.clone(), known_hosts, move |event| {
             if let Event::Connected {
                 session,
@@ -42,13 +45,33 @@ impl Connections {
                 ..
             } = &event
             {
-                app.state::<AppState>().password_was_saved(session);
+                let state = app.state::<AppState>();
+                state.password_was_saved(session);
+                if let Some(connections) = app.try_state::<Connections>() {
+                    connections.sync(&state);
+                }
             }
             if let Err(error) = app.emit(EVENT, event) {
                 tracing::error!("an event was lost: {error}");
             }
         })?;
-        Ok(Self { worker, secrets })
+        let transfers = worker.transfers(queue, config.transfers)?;
+        transfers.sync_sessions(&config.sessions);
+        Ok(Self {
+            transfers,
+            worker,
+            secrets,
+        })
+    }
+
+    pub fn transfers(&self) -> &Transfers {
+        &self.transfers
+    }
+
+    /// The saved sessions changed, and the queue follows.
+    fn sync(&self, state: &AppState) {
+        let sessions = state.config().sessions.clone();
+        self.transfers.sync_sessions(&sessions);
     }
 
     pub fn worker(&self) -> &Worker {
@@ -259,7 +282,9 @@ pub fn save_session(
     connections: State<'_, Connections>,
     form: SessionForm,
 ) -> Result<Saved, FormError> {
-    state.save_session(&*connections.secrets, form)
+    let saved = state.save_session(&*connections.secrets, form)?;
+    connections.sync(&state);
+    Ok(saved)
 }
 
 /// Removes the session and its saved password.
@@ -269,7 +294,9 @@ pub fn delete_session(
     connections: State<'_, Connections>,
     id: String,
 ) -> Result<Saved, String> {
-    state.delete_session(&*connections.secrets, &id)
+    let saved = state.delete_session(&*connections.secrets, &id)?;
+    connections.sync(&state);
+    Ok(saved)
 }
 
 /// Tests the session of a form that need not be saved. The answer comes as
@@ -386,6 +413,7 @@ pub fn export_config(
 pub fn import_config(
     window: tauri::WebviewWindow,
     state: State<'_, AppState>,
+    connections: State<'_, Connections>,
 ) -> Result<Option<Imported>, String> {
     let dialog = window.dialog().file().set_parent(&window);
     let Some(path) = dialog
@@ -395,7 +423,9 @@ pub fn import_config(
     else {
         return Ok(None);
     };
-    state.import(&path).map(Some)
+    let imported = state.import(&path)?;
+    connections.transfers.set(state.config().transfers);
+    Ok(Some(imported))
 }
 
 #[cfg(test)]

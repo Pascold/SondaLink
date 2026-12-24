@@ -30,13 +30,13 @@ export function FilesTab({ tab, visible }: { tab: Extract<Tab, { kind: "files" }
       <ResizablePanelGroup orientation="horizontal">
         <ResizablePanel id="local" minSize={160}>
           <ErrorBoundary>
-            <FilePanel id={tab.local} title={t("files.this_computer")} onClose={() => closeTab(tab.id)} />
+            <FilePanel id={tab.local} other={tab.remote} title={t("files.this_computer")} onClose={() => closeTab(tab.id)} />
           </ErrorBoundary>
         </ResizablePanel>
         <ResizableHandle />
         <ResizablePanel id="remote" minSize={160}>
           <ErrorBoundary>
-            <FilePanel id={tab.remote} title={tab.title} onClose={() => closeTab(tab.id)} />
+            <FilePanel id={tab.remote} other={tab.local} title={tab.title} onClose={() => closeTab(tab.id)} />
           </ErrorBoundary>
         </ResizablePanel>
       </ResizablePanelGroup>

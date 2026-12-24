@@ -50,9 +50,9 @@ pub enum Goal {
 /// Files of one folder.
 #[derive(Debug, Deserialize)]
 pub struct Chosen {
-    disk: Disk,
-    folder: String,
-    names: Vec<String>,
+    pub disk: Disk,
+    pub folder: String,
+    pub names: Vec<String>,
 }
 
 impl Connections {
@@ -166,6 +166,28 @@ pub async fn rename_file(
 ) -> Result<(), FileError> {
     let fs = connections.disk(disk)?;
     files::rename(&*fs, &folder, &from, &to).await
+}
+
+/// Moves files into another folder of the same disk.
+#[tauri::command]
+pub async fn move_files(
+    connections: State<'_, Connections>,
+    chosen: Chosen,
+    to: String,
+) -> Result<(), FileError> {
+    let fs = connections.disk(chosen.disk)?;
+    files::relocate(&*fs, &chosen.folder, &chosen.names, &to).await
+}
+
+/// The path of a folder in another, for something that is dropped on it.
+#[tauri::command]
+pub fn folder_in(
+    connections: State<'_, Connections>,
+    disk: Disk,
+    folder: String,
+    name: String,
+) -> Result<String, FileError> {
+    connections.disk(disk)?.join(&folder, &name)
 }
 
 /// Where a link leads.

@@ -1,7 +1,7 @@
 // The settings in use. A change applies at once and is saved behind it.
 import { create } from "zustand";
 
-import { api, type Settings, type TerminalSettings } from "@/lib/api";
+import { api, type Settings, type TerminalSettings, type TransferSettings } from "@/lib/api";
 import { type I18n, makeI18n } from "@/lib/i18n";
 import { keymapOf, useKeymap } from "@/lib/keymap";
 
@@ -16,13 +16,15 @@ const DEFAULT_TERMINAL: TerminalSettings = {
   serverClipboard: false,
 };
 
+const DEFAULT_TRANSFERS: TransferSettings = { connections: 2, uploadLimit: 0, downloadLimit: 0 };
+
 interface SettingsStore {
   settings: Settings;
   i18n: I18n;
 }
 
 export const useSettings = create<SettingsStore>(() => ({
-  settings: { language: null, theme: "system", shortcuts: {}, terminal: DEFAULT_TERMINAL },
+  settings: { language: null, theme: "system", shortcuts: {}, terminal: DEFAULT_TERMINAL, transfers: DEFAULT_TRANSFERS },
   i18n: makeI18n("en", {}),
 }));
 

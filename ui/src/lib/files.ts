@@ -24,6 +24,14 @@ export function sizeText(bytes: number, language: Language): string {
   return `${value.toLocaleString(language, { maximumFractionDigits: digits })} ${UNITS[unit]}`;
 }
 
+/** "1:05" or "2:03:10". */
+export function timeText(seconds: number): string {
+  const all = Math.max(0, Math.round(seconds));
+  const two = (n: number) => String(n).padStart(2, "0");
+  const [hours, minutes] = [Math.floor(all / 3600), Math.floor(all / 60) % 60];
+  return hours > 0 ? `${hours}:${two(minutes)}:${two(all % 60)}` : `${minutes}:${two(all % 60)}`;
+}
+
 const dates = new Map<Language, Intl.DateTimeFormat>();
 
 export function dateText(seconds: number, language: Language): string {

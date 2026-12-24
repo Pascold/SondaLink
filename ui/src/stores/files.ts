@@ -66,6 +66,8 @@ export type FilesDialog =
   | { kind: "rename"; spot: Spot; entry: Entry }
   | { kind: "delete"; spot: Spot; entries: Entry[]; trash: boolean }
   | { kind: "mode"; spot: Spot; entries: Entry[] }
+  /** Into `folder`, which is in the same place. */
+  | { kind: "move"; spot: Spot; names: string[]; folder: string }
   /** How a shell can tell its folder; for a terminal pane. */
   | { kind: "report"; pane: string };
 
@@ -144,6 +146,8 @@ function newPanel(remote: Remote | null): string {
 export function dropPanel(id: string) {
   const request = panelOf(id)?.remote?.request;
   if (request !== undefined) dropConnection(request);
+  window.clearTimeout(touched.get(id));
+  touched.delete(id);
   useFiles.setState(({ panels: { [id]: _, ...panels } }) => ({ panels }));
 }
 
@@ -188,6 +192,28 @@ export const goExact = (id: string, path: string, select?: string) =>
 export function refresh(id: string, select?: string) {
   const panel = panelOf(id);
   if (panel?.listing) void read(id, panel.listing.path, { kind: "same" }, panel, select);
+}
+
+/** Panels whose folder gets files, and when they are read again. */
+const touched = new Map<string, number>();
+/** Milliseconds between two reads of a folder that keeps changing. */
+const CALM = 2000;
+
+/** Shows files that transfers brought. While many arrive, a folder is read
+ *  now and then only. */
+export function refreshTouched(folders: { direction: "upload" | "download"; folder: string }[]) {
+  for (const { id, remote, listing } of Object.values(useFiles.getState().panels)) {
+    const here = folders.some(({ direction, folder }) => (direction === "upload") === !!remote && folder === listing?.path);
+    if (!here || touched.has(id)) continue;
+    touched.set(
+      id,
+      window.setTimeout(() => {
+        touched.delete(id);
+        const panel = panelOf(id);
+        if (panel?.listing && !panel.loading && !panel.error) refresh(id);
+      }, CALM),
+    );
+  }
 }
 
 /** One folder up, with the one left behind selected. */

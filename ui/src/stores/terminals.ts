@@ -35,7 +35,7 @@ interface TerminalsStore {
   /** A link the mouse is over. */
   link: { pane: string; url: string } | null;
   /** Open connections about to be closed, and what does it. */
-  closing: { count: number; quit: boolean; close: () => void } | null;
+  closing: { count: number; transfers: number; quit: boolean; close: () => void } | null;
 }
 
 export const useTerminals = create<TerminalsStore>(() => ({
@@ -177,7 +177,7 @@ function askToClose(panes: string[], close: () => void) {
     return pane && isOpen(pane);
   }).length;
   if (count === 0) close();
-  else useTerminals.setState({ closing: { count, quit: false, close } });
+  else useTerminals.setState({ closing: { count, transfers: 0, quit: false, close } });
 }
 
 export function closeTab(id: string) {

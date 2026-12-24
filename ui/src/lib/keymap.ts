@@ -23,6 +23,8 @@ export const COMMANDS = [
   { id: "terminal.split", keys: "mod+shift+d" },
   { id: "terminal.other", keys: "mod+shift+o" },
   { id: "files.toggle", keys: "mod+shift+e" },
+  { id: "transfers.toggle", keys: "mod+shift+j" },
+  { id: "transfers.pause", keys: "" },
   { id: "sidebar.toggle", keys: "mod+shift+b" },
   { id: "settings.open", keys: "mod+," },
   { id: "log.open", keys: "" },

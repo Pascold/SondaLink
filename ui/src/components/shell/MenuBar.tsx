@@ -20,6 +20,7 @@ import { changeSettings, useSettings } from "@/stores/settings";
 import { exportConfig, importConfig, newSession } from "@/stores/sessions";
 import { useTabs } from "@/stores/tabs";
 import { split, toggleFiles, useTerminals } from "@/stores/terminals";
+import { toggleTransfers } from "@/stores/transfers";
 
 interface Props {
   onCloseTab: () => void;
@@ -80,6 +81,10 @@ export function MenuBar({ onCloseTab, onToggleSidebar, onQuit }: Props) {
           <MenubarItem onSelect={onToggleSidebar}>
             {t("menu.sidebar")}
             <MenubarShortcut>{keys("sidebar.toggle")}</MenubarShortcut>
+          </MenubarItem>
+          <MenubarItem onSelect={toggleTransfers}>
+            {t("transfers.title")}
+            <MenubarShortcut>{keys("transfers.toggle")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
           <MenubarSub>

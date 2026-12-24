@@ -5,10 +5,14 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
-use sondalink_core::config::{self, AppConfig, Language, Scheme, TerminalConfig, Theme};
+use sondalink_core::config::{
+    self, AppConfig, Language, Scheme, TerminalConfig, Theme, TransferConfig,
+};
 use sondalink_core::i18n::{self, Texts};
 use sondalink_core::paths::AppPaths;
 use tauri_plugin_opener::OpenerExt;
+
+use crate::sessions::Connections;
 
 /// What the application keeps between commands.
 pub struct AppState {
@@ -89,6 +93,7 @@ impl AppState {
         config.language = settings.language;
         config.theme = settings.theme;
         config.terminal = settings.terminal.into();
+        config.transfers = settings.transfers.into();
         config.shortcuts = settings
             .shortcuts
             .into_iter()
@@ -136,6 +141,37 @@ pub struct Settings {
     /// [`AppConfig::shortcuts`]).
     shortcuts: BTreeMap<String, String>,
     terminal: TerminalSettings,
+    transfers: TransferSettings,
+}
+
+/// See [`TransferConfig`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferSettings {
+    connections: u32,
+    upload_limit: u32,
+    download_limit: u32,
+}
+
+impl From<TransferConfig> for TransferSettings {
+    fn from(config: TransferConfig) -> Self {
+        Self {
+            connections: config.connections,
+            upload_limit: config.upload_limit,
+            download_limit: config.download_limit,
+        }
+    }
+}
+
+impl From<TransferSettings> for TransferConfig {
+    fn from(settings: TransferSettings) -> Self {
+        Self {
+            connections: settings.connections,
+            upload_limit: settings.upload_limit,
+            download_limit: settings.download_limit,
+        }
+        .sane()
+    }
 }
 
 /// See [`TerminalConfig`].
@@ -181,6 +217,7 @@ impl Settings {
             theme: config.theme,
             shortcuts: config.shortcuts.clone(),
             terminal: config.terminal.clone().into(),
+            transfers: config.transfers.into(),
         }
     }
 }
@@ -251,7 +288,14 @@ pub fn texts(language: Option<Language>) -> TextsReply {
 
 /// Stores the settings in `config.toml`.
 #[tauri::command(async)]
-pub fn save_settings(state: tauri::State<'_, AppState>, settings: Settings) -> Result<(), String> {
+pub fn save_settings(
+    state: tauri::State<'_, AppState>,
+    connections: tauri::State<'_, Connections>,
+    settings: Settings,
+) -> Result<(), String> {
+    let transfers = settings.transfers.into();
+    // They are in use even when they cannot be saved.
+    connections.transfers().set(transfers);
     state.save(settings)
 }
 
@@ -310,6 +354,11 @@ mod tests {
                 ..TerminalConfig::default()
             }
             .into(),
+            transfers: TransferConfig {
+                connections: 99,
+                ..TransferConfig::default()
+            }
+            .into(),
         }
     }
 
@@ -325,6 +374,7 @@ mod tests {
         assert_eq!(kept.language, Some(Language::Pl));
         assert_eq!(kept.shortcuts.keys().collect::<Vec<_>>(), ["tab.new"]);
         assert_eq!((&*kept.terminal.font, kept.terminal.font_size), ("", 16));
+        assert_eq!(kept.transfers.connections, 10);
         assert_eq!(again.notice, None);
     }
 

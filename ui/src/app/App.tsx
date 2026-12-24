@@ -3,6 +3,7 @@ import { House, PanelLeftOpen, ScrollText } from "lucide-react";
 import { useEffect, useState } from "react";
 import { usePanelRef } from "react-resizable-panels";
 
+import { DragLabel } from "@/components/files/DragLabel";
 import { FilesDialogs } from "@/components/files/FilesDialogs";
 import { FilesTab } from "@/components/files/FilesTab";
 import { ConnectDialog } from "@/components/sessions/ConnectDialog";
@@ -10,6 +11,9 @@ import { DeleteSessionDialog } from "@/components/sessions/DeleteSessionDialog";
 import { SessionDialog } from "@/components/sessions/SessionDialog";
 import { TerminalDialogs } from "@/components/terminal/TerminalDialogs";
 import { ConnectionMark, TerminalTab } from "@/components/terminal/TerminalTab";
+import { TransferBar } from "@/components/transfers/TransferBar";
+import { TransferDialogs } from "@/components/transfers/TransferDialogs";
+import { TransferList } from "@/components/transfers/TransferList";
 import { AboutDialog } from "@/components/shell/AboutDialog";
 import { ErrorBoundary } from "@/components/shell/ErrorBoundary";
 import { LogTab } from "@/components/shell/LogTab";
@@ -23,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { useShortcuts } from "@/hooks/useShortcuts";
 import { api, type Startup } from "@/lib/api";
+import { listenToDrops } from "@/lib/drag";
 import { type I18n, I18nContext, makeI18n } from "@/lib/i18n";
 import { keymapOf, useKeymap, useKeysLabels, withKeys } from "@/lib/keymap";
 import { applyTerminalSettings } from "@/lib/terminal";
@@ -34,8 +39,10 @@ import { loadSessions, newSession } from "@/stores/sessions";
 import { settingsSaved, useSettings } from "@/stores/settings";
 import { type Tab, useTabs } from "@/stores/tabs";
 import { activePane, closeTab, focusOtherPane, split, toggleFiles, useTerminals } from "@/stores/terminals";
+import { listenToTransfers, pauseTransfers, toggleTransfers, useTransfers, whereOf } from "@/stores/transfers";
 
 const SIDEBAR_KEY = "sondalink.sidebar";
+const QUEUE_KEY = "sondalink.queueHeight";
 /** Narrowest and widest side panel, and the narrowest main area. */
 const SIDEBAR_WIDTHS = [180, 480] as const;
 const MAIN_WIDTH = 320;
@@ -84,7 +91,9 @@ export function App() {
       (error) => {
         setFailed(String(error));
         // Otherwise nothing would ever show the hidden window.
-        getCurrentWindow().show().catch(() => {});
+        getCurrentWindow()
+          .show()
+          .catch(() => {});
       },
     );
   }, []);
@@ -105,7 +114,9 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
   // flashes white.
   useEffect(() => applyTheme(theme), [theme]);
   useEffect(() => {
-    getCurrentWindow().show().catch(() => {});
+    getCurrentWindow()
+      .show()
+      .catch(() => {});
   }, []);
   useEffect(() => {
     document.documentElement.lang = i18n.language;
@@ -123,6 +134,15 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
   useEffect(loadSessions, []);
   useEffect(loadBookmarks, []);
   useEffect(listenToWorker, []);
+  useEffect(listenToTransfers, []);
+  useEffect(listenToDrops, []);
+
+  // The queue is below the files, and elsewhere if there is something in
+  // it or the user opened it.
+  const openQueue = useTransfers((s) => s.open[whereOf(activeTab?.kind)]);
+  const busy = useTransfers((s) => s.summary.queued + s.summary.failed > 0);
+  const showQueue = activeTab?.kind === "files" || busy || openQueue;
+  const [queueHeight] = useState(() => Number(localStorage.getItem(QUEUE_KEY)) || 150);
 
   const sidebarRef = usePanelRef();
   const [sidebar] = useState(loadSidebar);
@@ -155,6 +175,8 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
       },
       "terminal.other": focusOtherPane,
       "files.toggle": () => toggleFiles(),
+      "transfers.toggle": toggleTransfers,
+      "transfers.pause": () => pauseTransfers(!useTransfers.getState().summary.paused),
       "sidebar.toggle": toggleSidebar,
       "settings.open": () => useApp.setState({ settingsPage: "general" }),
       "log.open": () => open("log"),
@@ -217,34 +239,56 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
                   )
                 }
               />
-              <div
-                id="tab-panel"
-                role="tabpanel"
-                aria-labelledby={active ? `tab-${active}` : undefined}
-                className="min-h-0 flex-1"
-              >
-                {/* Terminals go on while another tab is shown, and file
+              <ResizablePanelGroup orientation="vertical" className="min-h-0 flex-1">
+                <ResizablePanel key="tab" id="tab" minSize={100}>
+                  <div
+                    id="tab-panel"
+                    role="tabpanel"
+                    aria-labelledby={active ? `tab-${active}` : undefined}
+                    className="h-full"
+                  >
+                    {/* Terminals go on while another tab is shown, and file
                     panels stay as they are. */}
-                {tabs.map(
-                  (tab) =>
-                    (tab.kind === "terminal" || tab.kind === "files") && (
-                      <div key={tab.id} className={tab.id === active ? "h-full" : "hidden"}>
-                        {tab.kind === "files" ? (
-                          <FilesTab tab={tab} visible={tab.id === active} />
-                        ) : (
-                          <TerminalTab tab={tab} visible={tab.id === active} />
-                        )}
+                    {tabs.map(
+                      (tab) =>
+                        (tab.kind === "terminal" || tab.kind === "files") && (
+                          <div key={tab.id} className={tab.id === active ? "h-full" : "hidden"}>
+                            {tab.kind === "files" ? (
+                              <FilesTab tab={tab} visible={tab.id === active} />
+                            ) : (
+                              <TerminalTab tab={tab} visible={tab.id === active} />
+                            )}
+                          </div>
+                        ),
+                    )}
+                    {activeTab?.kind === "terminal" || activeTab?.kind === "files" ? null : activeTab ? (
+                      <ErrorBoundary key={activeTab.id}>
+                        {activeTab.kind === "start" ? <StartTab app={app} /> : <LogTab />}
+                      </ErrorBoundary>
+                    ) : (
+                      <div className="grid h-full place-items-center text-muted-foreground">
+                        {i18n.t("shell.no_tabs")}
                       </div>
-                    ),
+                    )}
+                  </div>
+                </ResizablePanel>
+                {openQueue && <ResizableHandle />}
+                {openQueue && (
+                  <ResizablePanel
+                    key="queue"
+                    id="queue"
+                    defaultSize={queueHeight}
+                    minSize={70}
+                    groupResizeBehavior="preserve-pixel-size"
+                    onResize={({ inPixels }) => localStorage.setItem(QUEUE_KEY, String(Math.round(inPixels)))}
+                  >
+                    <ErrorBoundary>
+                      <TransferList />
+                    </ErrorBoundary>
+                  </ResizablePanel>
                 )}
-                {activeTab?.kind === "terminal" || activeTab?.kind === "files" ? null : activeTab ? (
-                  <ErrorBoundary key={activeTab.id}>
-                    {activeTab.kind === "start" ? <StartTab app={app} /> : <LogTab />}
-                  </ErrorBoundary>
-                ) : (
-                  <div className="grid h-full place-items-center text-muted-foreground">{i18n.t("shell.no_tabs")}</div>
-                )}
-              </div>
+              </ResizablePanelGroup>
+              {showQueue && <TransferBar open={openQueue} />}
             </main>
           </ResizablePanel>
         </ResizablePanelGroup>
@@ -256,6 +300,8 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
       <ConnectDialog />
       <TerminalDialogs />
       <FilesDialogs />
+      <TransferDialogs />
+      <DragLabel />
       <AboutDialog app={app} />
     </I18nContext.Provider>
   );

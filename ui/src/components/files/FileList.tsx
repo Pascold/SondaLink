@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/context-menu";
 import type { Entry, Listing } from "@/lib/api";
 import { dateText, isFolder, modeText, shownName, sizeText, type SortKey } from "@/lib/files";
+import { startDrag, useDrag } from "@/lib/drag";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { ask, changeLook, goInto, goThrough, goUp, type Panel, refresh, spotOf, useFiles } from "@/stores/files";
@@ -48,6 +49,11 @@ interface Props {
   /** The server is there and answers. */
   active: boolean;
   onFilter: () => void;
+  /** Copies what is chosen to the other side. */
+  onTransfer?: () => void;
+  transferLabel: string;
+  /** Opening a file copies it. */
+  openTransfers: boolean;
 }
 
 /** The columns; the narrow panel beside a terminal shows fewer. */
@@ -60,11 +66,12 @@ const COLUMNS: { key: SortKey; look: string }[] = [
 const [NAME, SIZE, MODIFIED, MODE] = COLUMNS.map((column) => column.look);
 
 /** The entries of a folder. Only the rows that are seen exist. */
-export function FileList({ ref, panel, listing, entries, chosen, selection, onSelect, active, onFilter }: Props) {
+export function FileList({ ref, panel, listing, entries, chosen, selection, onSelect, active, onFilter, onTransfer, transferLabel, openTransfers }: Props) {
   const { t, language } = useI18n();
   const { id, select } = panel;
   const { path, capabilities } = listing;
   const sort = useFiles((s) => s.sort);
+  const dropOn = useDrag((s) => (s.target?.panel === id ? s.target.folder : null));
   const scroller = useRef<HTMLDivElement>(null);
   const typing = useRef({ text: "", at: 0 });
   const rows = useVirtualizer({
@@ -124,6 +131,7 @@ export function FileList({ ref, panel, listing, entries, chosen, selection, onSe
 
   const open = (entry: Entry | undefined) => {
     if (entry && isFolder(entry)) void goInto(id, entry.name);
+    else if (entry && openTransfers) onTransfer?.();
   };
   const rename = () => {
     const spot = spotOf(id);
@@ -214,7 +222,14 @@ export function FileList({ ref, panel, listing, entries, chosen, selection, onSe
         if (event.nativeEvent.offsetX < event.currentTarget.clientWidth) onSelect({ ...selection, path, names: new Set() });
       } else if (event.shiftKey) move(Number(row), true);
       else if (event.ctrlKey || event.metaKey) toggle(entry.name);
-      else onSelect(only(entry.name));
+      else {
+        // Files that are already chosen may be about to be dragged; only a
+        // click chooses the one alone.
+        const several = selection.names.has(entry.name);
+        if (!several) onSelect(only(entry.name));
+        const names = several ? chosen.map((entry) => entry.name) : [entry.name];
+        if (active) startDrag(event, id, names, () => several && onSelect(only(entry.name)));
+      }
     }
   };
 
@@ -275,6 +290,7 @@ export function FileList({ ref, panel, listing, entries, chosen, selection, onSe
                     key={entry.name}
                     id={`${id}-row-${index}`}
                     data-row={index}
+                    data-folder={isFolder(entry) ? entry.name : undefined}
                     role="row"
                     aria-rowindex={index + 1}
                     aria-selected={chosen}
@@ -283,6 +299,7 @@ export function FileList({ ref, panel, listing, entries, chosen, selection, onSe
                       chosen ? "bg-accent group-focus:bg-primary/25" : "hover:bg-accent/50",
                       index === at && "group-focus:inset-ring-1 group-focus:inset-ring-ring/70",
                       entry.hidden && "text-muted-foreground",
+                      dropOn === entry.name && "bg-primary/25 inset-ring-1 inset-ring-primary",
                     )}
                     style={{ height: ROW, transform: `translateY(${start}px)` }}
                   >
@@ -322,6 +339,12 @@ export function FileList({ ref, panel, listing, entries, chosen, selection, onSe
           )}
           {chosen.length > 0 && (
             <>
+              {onTransfer && (
+                <>
+                  <ContextMenuItem onSelect={onTransfer}>{transferLabel}</ContextMenuItem>
+                  <ContextMenuSeparator />
+                </>
+              )}
               <ContextMenuItem disabled={chosen.length !== 1} onSelect={rename}>
                 {t("files.rename")}
                 <ContextMenuShortcut>F2</ContextMenuShortcut>

@@ -1,4 +1,4 @@
-import { Keyboard, SlidersHorizontal, SquareTerminal } from "lucide-react";
+import { ArrowDownUp, Keyboard, SlidersHorizontal, SquareTerminal } from "lucide-react";
 import { useRef } from "react";
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -13,10 +13,12 @@ import { changeSettings, useSettings } from "@/stores/settings";
 
 import { ShortcutsPage } from "./ShortcutsPage";
 import { TerminalPage } from "./TerminalPage";
+import { TransfersPage } from "./TransfersPage";
 
 const PAGES: { id: SettingsPage; label: string; icon: typeof Keyboard }[] = [
   { id: "general", label: "settings.tab_general", icon: SlidersHorizontal },
   { id: "terminal", label: "settings.tab_terminal", icon: SquareTerminal },
+  { id: "transfers", label: "transfers.title", icon: ArrowDownUp },
   { id: "shortcuts", label: "settings.tab_shortcuts", icon: Keyboard },
 ];
 
@@ -41,7 +43,7 @@ export function SettingsDialog({ dataFolder }: { dataFolder: string | null }) {
             {dataFolder ? tf("settings.saved_in", { path: dataFolder }) : t("settings.not_saved")}
           </DialogDescription>
         </DialogHeader>
-        <div className="-mt-1 flex gap-1 border-b">
+        <div className="-mt-1 flex flex-wrap gap-1 border-b">
           {PAGES.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -70,6 +72,11 @@ export function SettingsDialog({ dataFolder }: { dataFolder: string | null }) {
           <TerminalPage
             settings={settings.terminal}
             onChange={(change) => changeSettings({ terminal: { ...settings.terminal, ...change } })}
+          />
+        ) : page === "transfers" ? (
+          <TransfersPage
+            settings={settings.transfers}
+            onChange={(change) => changeSettings({ transfers: { ...settings.transfers, ...change } })}
           />
         ) : (
           <div className="grid grid-cols-[8rem_1fr] items-center gap-x-4 gap-y-3">

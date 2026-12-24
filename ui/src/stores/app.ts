@@ -1,13 +1,19 @@
 // Window-wide state: the status bar message and the open dialogs.
 import { create } from "zustand";
 
-import { api, type Outside } from "@/lib/api";
+import { api, type FileError, type Outside } from "@/lib/api";
 
 /** A status bar message: a text key with placeholders, or a text the Rust
  *  side already translated. It is about a problem unless `info` is set. */
 export type AppNotice = { key: string; args: Record<string, string>; info?: boolean } | { text: string };
 
-export type SettingsPage = "general" | "terminal" | "shortcuts";
+/** What went wrong with files, for the status bar. */
+export function fileNotice(error: unknown): AppNotice {
+  if (typeof error !== "object" || error === null || !("key" in error)) return { text: String(error) };
+  return { key: (error as FileError).key, args: {} };
+}
+
+export type SettingsPage = "general" | "terminal" | "transfers" | "shortcuts";
 
 interface AppStore {
   notice: AppNotice | null;

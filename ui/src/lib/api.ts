@@ -13,6 +13,15 @@ export interface Settings {
    *  for none (see `lib/keymap.ts`). */
   shortcuts: Record<string, string>;
   terminal: TerminalSettings;
+  transfers: TransferSettings;
+}
+
+export interface TransferSettings {
+  /** Connections at once, for all servers together. */
+  connections: number;
+  /** In KB a second; 0 for none. */
+  uploadLimit: number;
+  downloadLimit: number;
 }
 
 export type Scheme = "auto" | "dark" | "light" | "contrast" | "warm";
@@ -163,7 +172,8 @@ export type WorkerEvent =
       remembered: boolean;
     }
   /** An open terminal ended by itself, or files lost their connection. */
-  | { event: "closed"; request: number; ended: Ended };
+  | { event: "closed"; request: number; ended: Ended }
+  | ({ event: "transfers" } & Summary);
 
 /** How a terminal ended. */
 export type Ended = { kind: "exited"; status: number | null } | { kind: "lost"; error: ConnectError };
@@ -247,6 +257,80 @@ export interface Report {
   stopped: boolean;
 }
 
+export type Direction = "upload" | "download";
+export type QueueTab = "queued" | "failed" | "done";
+
+export interface Moving {
+  id: number;
+  done: number;
+  /** Bytes a second. */
+  speed: number;
+}
+
+export interface Meta {
+  kind: Entry["kind"];
+  size: number | null;
+  modified: number | null;
+}
+
+/** A file whose name is taken in the target folder. */
+export interface Taken {
+  id: number;
+  direction: Direction;
+  name: string;
+  /** The folder. */
+  to: string;
+  source: Meta;
+  target: Meta;
+  /** Others of the same batch that wait for an answer. */
+  more: number;
+}
+
+export type Decision = "overwrite" | "ifNewer" | "ifSizeDiffers" | "resume" | "keepBoth" | "skip";
+
+/** Everything about the queue but its lines. */
+export interface Summary {
+  /** The lines changed if this did. */
+  version: number;
+  paused: boolean;
+  /** Another SondaLink keeps the queue; this one is forgotten at the end. */
+  unsaved: boolean;
+  queued: number;
+  asking: number;
+  failed: number;
+  done: number;
+  connections: number;
+  connecting: boolean;
+  totals: { files: number; filesDone: number; bytes: number; bytesDone: number };
+  speed: number;
+  moving: Moving[];
+  question: Taken | null;
+  /** `againIn` is in seconds, `null` if the user has to start it. */
+  problems: { server: string; error: ConnectError; againIn: number | null }[];
+  /** Folders with new files. */
+  touched: { direction: Direction; folder: string }[];
+}
+
+/** A line of the queue. */
+export interface QueueRow {
+  id: number;
+  direction: Direction;
+  name: string;
+  from: string;
+  to: string;
+  server: string;
+  folder: boolean;
+  size: number | null;
+  state: "waiting" | "held" | "running" | "asking" | "failed" | "done" | "skipped";
+  error: FileError | null;
+  /** How far it got before. */
+  done: number;
+}
+
+export type Change =
+  | { kind: "remove" | "hold" | "release" | "retry" }
+  | { kind: "move"; to: "first" | "up" | "down" | "last" };
+
 /** What else gets new permissions. */
 export type Inside = "nothing" | "everything" | "files" | "folders";
 
@@ -270,7 +354,7 @@ export const api = {
   pickKeyFile: () => invoke<string | null>("pick_key_file"),
   exportConfig: () => invoke<string | null>("export_config"),
   importConfig: () => invoke<Imported | null>("import_config"),
-  readAddress: (address: string) => 
+  readAddress: (address: string) =>
     invoke<{ session: Session; password: string; files: boolean; folder: string }>("read_address", { address }),
   openTerminal: (request: number, place: Place, size: TerminalSize, output: Channel<ArrayBuffer>) =>
     invoke<void>("open_terminal", { request, place, size, output }),
@@ -297,6 +381,27 @@ export const api = {
   changeMode: (job: number, chosen: Chosen, mode: number, inside: Inside, progress: Channel<Progress>) =>
     invoke<Report>("change_mode", { job, chosen, mode, inside, progress }),
   stopJob: (job: number) => invoke<void>("stop_job", { job }),
+  moveFiles: (chosen: Chosen, to: string) => invoke<void>("move_files", { chosen, to }),
+  /** The path of the folder `name` in `folder`. */
+  folderIn: (disk: Disk, folder: string, name: string) => invoke<string>("folder_in", { disk, folder, name }),
+  /** `sizes` go with the names. */
+  transferFiles: (chosen: Chosen, sizes: (number | null)[], to: Disk, folder: string) =>
+    invoke<void>("transfer_files", { chosen, sizes, to, folder }),
+  /** Uploads what was dropped on the window; only the Rust side knows it. */
+  transferDropped: (request: number, folder: string) => invoke<void>("transfer_dropped", { request, folder }),
+  /** False when the user cancelled, also below. */
+  downloadTo: (request: number, folder: string, names: string[], sizes: (number | null)[]) =>
+    invoke<boolean>("download_to", { request, folder, names, sizes }),
+  uploadFrom: (request: number, folder: string, folders: boolean) =>
+    invoke<boolean>("upload_from", { request, folder, folders }),
+  transfers: () => invoke<Summary>("transfers"),
+  transferRows: (tab: QueueTab, from: number, count: number) =>
+    invoke<QueueRow[]>("transfer_rows", { tab, from, count }),
+  transferIds: (tab: QueueTab) => invoke<number[]>("transfer_ids", { tab }),
+  pauseTransfers: (paused: boolean) => invoke<void>("pause_transfers", { paused }),
+  changeTransfers: (ids: number[], change: Change) => invoke<void>("change_transfers", { ids, change }),
+  answerTransfer: (id: number, decision: Decision, forAll: boolean) =>
+    invoke<void>("answer_transfer", { id, decision, forAll }),
   /** The bookmarks of this computer. */
   bookmarks: () => invoke<string[]>("bookmarks"),
   /** Those of a session, or for `null` those of this computer. */

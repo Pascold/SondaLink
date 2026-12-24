@@ -46,6 +46,7 @@ export function FilesDialogs() {
         {dialog?.kind === "rename" && <RenameForm dialog={dialog} />}
         {dialog?.kind === "delete" && <DeleteForm dialog={dialog} />}
         {dialog?.kind === "mode" && <ModeForm dialog={dialog} />}
+        {dialog?.kind === "move" && <MoveForm dialog={dialog} />}
         {dialog?.kind === "report" && <ReportHelp dialog={dialog} />}
       </DialogContent>
     </Dialog>
@@ -109,6 +110,46 @@ function NewForm({ dialog: { spot, what } }: { dialog: Of<"name"> }) {
         </Button>
         <Button type="submit" disabled={busy || !name || (what === "link" && !target)}>
           {t("files.create")}
+        </Button>
+      </Buttons>
+    </form>
+  );
+}
+
+function MoveForm({ dialog: { spot, names, folder } }: { dialog: Of<"move"> }) {
+  const { t, tf } = useI18n();
+  const [error, setError] = useState<FileError | null>(null);
+  const [busy, setBusy] = useState(false);
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    const { disk } = spot;
+    const work = api.folderIn(disk, spot.folder, folder).then((to) => api.moveFiles({ disk, folder: spot.folder, names }, to));
+    const error = await change(spot, folder, work);
+    setBusy(false);
+    setError(error);
+    // Those before the one that failed are moved.
+    if (error) changed(spot);
+    else close();
+  };
+  const to = shownName(folder);
+  return (
+    <form onSubmit={(e) => void save(e)} className="grid gap-4">
+      <DialogHeader>
+        <DialogTitle className="pr-6 leading-snug wrap-anywhere">
+          {names.length === 1
+            ? tf("files.move_one", { name: shownName(names[0]), folder: to })
+            : tf("files.move_many", { count: names.length, folder: to })}
+        </DialogTitle>
+        <DialogDescription className="wrap-anywhere">{tf("files.in_folder", { path: shownName(spot.folder) })}</DialogDescription>
+      </DialogHeader>
+      {error && <Problem error={error} />}
+      <Buttons>
+        <Button type="button" variant="outline" onClick={close}>
+          {t("common.cancel")}
+        </Button>
+        <Button type="submit" data-first disabled={busy}>
+          {t("files.move")}
         </Button>
       </Buttons>
     </form>

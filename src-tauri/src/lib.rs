@@ -7,6 +7,7 @@ mod files;
 mod logging;
 mod sessions;
 mod terminals;
+mod transfers;
 mod trash;
 mod window;
 
@@ -16,9 +17,16 @@ use sondalink_core::paths::AppPaths;
 use tauri::webview::PageLoadEvent;
 use tauri::{Emitter, Manager, State};
 
-/// The window asked whether to close with open terminals.
+/// The window asked whether to close with open terminals or transfers.
 #[derive(Default)]
 struct CloseAsked(AtomicBool);
+
+/// What ends with the window.
+#[derive(Debug, Clone, Copy, Default, serde::Serialize)]
+struct Open {
+    terminals: usize,
+    transfers: usize,
+}
 
 /// The user keeps the window open after all.
 #[tauri::command]
@@ -37,6 +45,7 @@ pub fn run() {
         .manage(terminals::Clipboard::default())
         .manage(CloseAsked::default())
         .manage(files::Jobs::default())
+        .manage(transfers::Dropped::default())
         .setup(|app| {
             app.manage(sessions::Connections::start(app.handle().clone())?);
             // The web view shows the window once its theme is applied.
@@ -81,6 +90,18 @@ pub fn run() {
             files::delete_files,
             files::change_mode,
             files::stop_job,
+            files::move_files,
+            files::folder_in,
+            transfers::transfer_files,
+            transfers::transfer_dropped,
+            transfers::download_to,
+            transfers::upload_from,
+            transfers::transfers,
+            transfers::transfer_rows,
+            transfers::transfer_ids,
+            transfers::pause_transfers,
+            transfers::change_transfers,
+            transfers::answer_transfer,
             files::bookmarks,
             files::save_bookmarks,
             keep_open,
@@ -93,18 +114,25 @@ pub fn run() {
                 webview.try_state::<sessions::Connections>(),
             ) {
                 connections.worker().cancel_all();
+                // Transfers go on.
+                connections.transfers().window_is_new();
                 webview.state::<files::Jobs>().stop_all();
             }
         })
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                window.state::<transfers::Dropped>().keep(paths.clone());
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                let open = window
-                    .try_state::<sessions::Connections>()
-                    .map_or(0, |connections| connections.worker().open_terminals());
+                let connections = window.try_state::<sessions::Connections>();
+                let open = connections.as_ref().map_or(Open::default(), |c| Open {
+                    terminals: c.worker().open_terminals(),
+                    transfers: c.transfers().running(),
+                });
                 // Asked once only: a web view that does not answer must not
                 // keep the window open.
                 let asked = window.state::<CloseAsked>();
-                if open > 0
+                if open.terminals + open.transfers > 0
                     && !asked.0.swap(true, Ordering::Relaxed)
                     && window.emit("close-asked", open).is_ok()
                 {
@@ -113,6 +141,9 @@ pub fn run() {
                 }
                 if let Some(paths) = window.state::<commands::AppState>().paths() {
                     window::save(window, paths);
+                }
+                if let Some(connections) = connections {
+                    connections.transfers().finish();
                 }
             }
         })

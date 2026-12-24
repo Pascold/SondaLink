@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, ArrowUp, CircleX, Eye, FolderPlus, House, MoreHorizontal, Plus, RotateCw, Star, StarOff, TerminalSquare, Unplug, X } from "lucide-react";
+import { ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpFromLine, CircleX, Eye, FolderPlus, House, MoreHorizontal, Plus, RotateCw, Star, StarOff, TerminalSquare, Unplug, X } from "lucide-react";
 import { type ComponentProps, type ReactNode, useMemo, useRef, useState } from "react";
 
 import { ConnectBody } from "@/components/sessions/ConnectBody";
@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { arrange, isFolder, shownName, sizeText } from "@/lib/files";
+import { useDrag } from "@/lib/drag";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { isConnected, useConnect } from "@/stores/connect";
@@ -34,6 +35,7 @@ import {
 } from "@/stores/files";
 import { useSessions } from "@/stores/sessions";
 import { useTerminals } from "@/stores/terminals";
+import { downloadTo, sendFiles, uploadFrom } from "@/stores/transfers";
 
 import { FileList, type FileListHandle, NOTHING, type Selection } from "./FileList";
 import { PathBar } from "./PathBar";
@@ -42,6 +44,8 @@ interface Props {
   id: string;
   /** Whose files, if that is not clear from the place of the panel. */
   title?: string;
+  /** The panel files are copied to and from. */
+  other?: string;
   /** The terminal it stands beside. */
   pane?: string;
   /** Gives up on the server. */
@@ -55,7 +59,7 @@ export function FilePanel(props: Props) {
   return panel ? <Shown {...props} panel={panel} /> : null;
 }
 
-function Shown({ id, title, pane, onClose, panel }: Props & { panel: Panel }) {
+function Shown({ id, title, other, pane, onClose, panel }: Props & { panel: Panel }) {
   const { t, tf, language } = useI18n();
   const { remote, listing, loading, error } = panel;
   const { sort, hidden } = useFiles();
@@ -91,11 +95,17 @@ function Shown({ id, title, pane, onClose, panel }: Props & { panel: Panel }) {
     const spot = spotOf(id);
     if (spot) ask({ kind: "name", spot, what });
   };
+  const names = chosen.map((entry) => entry.name);
+  // Beside a terminal there is no other panel, so a folder is asked for.
+  const transfer = other ? () => sendFiles(id, names, other) : remote ? () => downloadTo(id, names) : undefined;
+  const transferLabel = t(remote ? (other ? "transfers.download" : "transfers.download_to") : "transfers.upload");
+  const dropHere = useDrag((s) => s.target?.panel === id && s.target.folder === null);
   const size = chosen.reduce((sum, entry) => sum + (entry.size ?? 0), 0);
 
   return (
     <section
       aria-label={title ? tf("files.of", { name: title }) : t("files.title")}
+      data-files={id}
       className="@container flex h-full min-h-0 min-w-0 flex-col bg-background"
     >
       {title && <h2 className="truncate border-b bg-sidebar px-2.5 py-1 text-xs font-medium">{title}</h2>}
@@ -122,6 +132,14 @@ function Shown({ id, title, pane, onClose, panel }: Props & { panel: Panel }) {
         />
         {pane && <Tool label={t("files.to_terminal")} disabled={!ready} onClick={goToTerminal} icon={<TerminalSquare />} />}
         <span className="ml-auto" />
+        {transfer && (
+          <Tool
+            label={transferLabel}
+            disabled={!ready || chosen.length === 0}
+            onClick={transfer}
+            icon={remote ? <ArrowDownToLine /> : <ArrowUpFromLine />}
+          />
+        )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Tool label={t("files.new")} disabled={!ready} icon={<Plus />} />
@@ -134,6 +152,16 @@ function Shown({ id, title, pane, onClose, panel }: Props & { panel: Panel }) {
             <DropdownMenuItem onSelect={() => create("file")}>{t("files.new_file")}</DropdownMenuItem>
             {listing?.capabilities.symlink && (
               <DropdownMenuItem onSelect={() => create("link")}>{t("files.new_link")}</DropdownMenuItem>
+            )}
+            {remote && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => uploadFrom(id, false)}>
+                  <ArrowUpFromLine />
+                  {t("transfers.upload_files")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => uploadFrom(id, true)}>{t("transfers.upload_folders")}</DropdownMenuItem>
+              </>
             )}
           </DropdownMenuContent>
         </DropdownMenu>
@@ -183,7 +211,7 @@ function Shown({ id, title, pane, onClose, panel }: Props & { panel: Panel }) {
           </button>
         </div>
       )}
-      <div className="relative min-h-0 flex-1">
+      <div className={cn("relative min-h-0 flex-1", dropHere && "after:pointer-events-none after:absolute after:inset-0 after:border-2 after:border-primary after:bg-primary/5")}>
         {listing && (
           <FileList
             ref={list}
@@ -195,6 +223,9 @@ function Shown({ id, title, pane, onClose, panel }: Props & { panel: Panel }) {
             onSelect={setSelection}
             active={ready}
             onFilter={() => filterInput.current?.focus()}
+            onTransfer={transfer}
+            transferLabel={transferLabel}
+            openTransfers={other !== undefined}
           />
         )}
         {listing && !loading && entries.length === 0 && (
