@@ -3,6 +3,7 @@
 //! depend on this one.
 
 pub mod config;
+pub mod i18n;
 pub mod log;
 pub mod paths;
 pub mod private;

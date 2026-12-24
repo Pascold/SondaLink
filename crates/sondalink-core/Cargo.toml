@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 directories = "6.0.0"
 serde = { version = "1.0.230", features = ["derive"] }
+sys-locale = "0.3.2"
 thiserror = "2.0.24"
 toml = "1.2.3"
 tracing = "0.1.45"

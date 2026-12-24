@@ -1,0 +1,117 @@
+# SondaLink UI texts – English.
+# Keys must match pl.toml exactly (checked by `cargo test`).
+# Placeholders in braces, e.g. {path}, are filled in by the app.
+
+[common]
+close = "Close"
+
+[menu]
+file = "File"
+new_tab = "Start tab"
+close_tab = "Close tab"
+settings = "Settings…"
+quit = "Quit"
+view = "View"
+theme = "Theme"
+language = "Language"
+sidebar = "Side panel"
+help = "Help"
+repository = "Project page on GitHub"
+report_bug = "Report a bug"
+log = "Program log"
+about = "About SondaLink"
+
+[theme]
+dark = "Dark"
+light = "Light"
+system = "Same as the system"
+
+[language]
+system = "Same as the system"
+
+[settings]
+title = "Settings"
+tab_general = "General"
+tab_shortcuts = "Keyboard shortcuts"
+language = "Language"
+theme = "Theme"
+saved_in = "Settings are saved in {path}"
+not_saved = "Changes are not saved: there is no settings folder, or the old settings file could not be read or copied."
+
+[status]
+not_connected = "Not connected"
+config_unreadable = "The settings could not be read or copied. Defaults are used, and changes are not saved, so the old file stays as it is. Details: {error}"
+config_backup = "The settings could not be read, so defaults are used. The old file is kept as {backup}. Details: {error}"
+config_save_failed = "Could not save the settings: {error}"
+open_failed = "Could not open it: {error}"
+
+[shell]
+sessions = "Sessions"
+no_sessions = "No sessions yet."
+no_sessions_hint = "Saved servers will be listed here. This version cannot connect yet."
+toggle_sidebar = "Show or hide the side panel"
+crash_title = "This part of the window stopped because of an error."
+crash_retry = "Try again"
+start_tab = "Start"
+log_tab = "Program log"
+close_tab = "Close tab"
+new_tab = "Open the start tab"
+no_tabs = "No tabs are open."
+dismiss = "Dismiss"
+
+[start]
+tagline = "A lightweight, fast SSH, SFTP and FTP client in one window."
+early = "SondaLink is in early development and cannot connect to servers yet."
+hint = "These shortcuts and every other one, the language and the theme can be changed in the settings."
+settings = "Settings"
+shortcuts = "Keyboard shortcuts"
+
+[log]
+hint = "Warnings and errors since SondaLink started, for bug reports. Passwords are never written here."
+empty = "The log is empty."
+cut = "Only the end of the log is shown; the file has all of it."
+copy = "Copy"
+copied = "Copied"
+copy_failed = "Could not copy the log: {error}"
+folder = "Show the file"
+unreadable = "Could not read the log: {error}"
+
+[about]
+version = "Version {version}"
+by = "by {author}"
+license = "Licensed under MIT OR Apache-2.0."
+third_party = "Third-party licenses"
+third_party_hint = "Assets and libraries bundled with SondaLink and their licenses."
+section_assets = "Assets"
+section_rust = "Rust crates"
+section_npm = "npm packages"
+licenses_search = "Find a package or license"
+licenses_none = "No package matches."
+licenses_loading = "Loading…"
+licenses_missing = "This build has no list of the licenses (it is made by npm run build)."
+licenses_standard = "The package ships no license file; this is the standard text of its license."
+licenses_source = "Source code of this version: {url}"
+
+[shortcuts]
+text = "Click a shortcut and press the new keys. Esc stops without a change; Backspace leaves the command without a shortcut."
+search = "Find a command or keys"
+search_none = "No command matches."
+none = "none"
+press = "Press keys…"
+reset = "Default"
+reset_all = "Restore all defaults"
+changed = "changed"
+fixed = "Fixed"
+fixed_tabs = "Choose tab 1 to 8, the last tab"
+fixed_text = "Copy, cut, paste and undo in text fields"
+taken = "{keys} was the shortcut of “{command}”, which now has none."
+needs_modifier = "{keys} alone would stop typing. Use it with Ctrl or Alt, or take a key such as F1 to F12."
+reserved = "{keys} is kept for text fields and tabs and cannot be used."
+tab_new = "Open the start tab"
+tab_close = "Close tab"
+tab_next = "Next tab"
+tab_previous = "Previous tab"
+sidebar_toggle = "Show or hide the side panel"
+settings_open = "Settings"
+log_open = "Program log"
+app_quit = "Quit"

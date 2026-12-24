@@ -1,0 +1,117 @@
+# Teksty interfejsu SondaLink – polski.
+# Klucze muszą zgadzać się z en.toml (sprawdza to `cargo test`).
+# Pola w nawiasach klamrowych, np. {path}, wypełnia aplikacja.
+
+[common]
+close = "Zamknij"
+
+[menu]
+file = "Plik"
+new_tab = "Karta startowa"
+close_tab = "Zamknij kartę"
+settings = "Ustawienia…"
+quit = "Zakończ"
+view = "Widok"
+theme = "Motyw"
+language = "Język"
+sidebar = "Panel boczny"
+help = "Pomoc"
+repository = "Strona projektu na GitHubie"
+report_bug = "Zgłoś błąd"
+log = "Dziennik programu"
+about = "O programie SondaLink"
+
+[theme]
+dark = "Ciemny"
+light = "Jasny"
+system = "Jak w systemie"
+
+[language]
+system = "Jak w systemie"
+
+[settings]
+title = "Ustawienia"
+tab_general = "Ogólne"
+tab_shortcuts = "Skróty klawiszowe"
+language = "Język"
+theme = "Motyw"
+saved_in = "Ustawienia są zapisywane w {path}"
+not_saved = "Zmiany nie są zapisywane: nie ma folderu ustawień albo starego pliku ustawień nie udało się odczytać ani skopiować."
+
+[status]
+not_connected = "Brak połączenia"
+config_unreadable = "Nie udało się odczytać ani skopiować ustawień. Użyto domyślnych, a zmiany nie są zapisywane, żeby stary plik został bez zmian. Szczegóły: {error}"
+config_backup = "Nie udało się odczytać ustawień, więc użyto domyślnych. Stary plik zachowano jako {backup}. Szczegóły: {error}"
+config_save_failed = "Nie udało się zapisać ustawień: {error}"
+open_failed = "Nie udało się otworzyć: {error}"
+
+[shell]
+sessions = "Sesje"
+no_sessions = "Nie ma jeszcze sesji."
+no_sessions_hint = "Tu pojawi się lista zapisanych serwerów. Ta wersja jeszcze się nie łączy."
+toggle_sidebar = "Pokaż lub ukryj panel boczny"
+crash_title = "Ta część okna zatrzymała się z powodu błędu."
+crash_retry = "Spróbuj ponownie"
+start_tab = "Start"
+log_tab = "Dziennik programu"
+close_tab = "Zamknij kartę"
+new_tab = "Otwórz kartę startową"
+no_tabs = "Brak otwartych kart."
+dismiss = "Zamknij"
+
+[start]
+tagline = "Lekki, szybki klient SSH, SFTP i FTP w jednym oknie."
+early = "SondaLink jest we wczesnej fazie rozwoju i nie łączy się jeszcze z serwerami."
+hint = "Te i wszystkie inne skróty, język oraz motyw można zmienić w ustawieniach."
+settings = "Ustawienia"
+shortcuts = "Skróty klawiszowe"
+
+[log]
+hint = "Ostrzeżenia i błędy od uruchomienia SondaLink, przydatne w zgłoszeniach. Hasła nigdy tu nie trafiają."
+empty = "Dziennik jest pusty."
+cut = "Widać tylko koniec dziennika; całość jest w pliku."
+copy = "Kopiuj"
+copied = "Skopiowano"
+copy_failed = "Nie udało się skopiować dziennika: {error}"
+folder = "Pokaż plik"
+unreadable = "Nie udało się odczytać dziennika: {error}"
+
+[about]
+version = "Wersja {version}"
+by = "autor: {author}"
+license = "Licencja MIT OR Apache-2.0."
+third_party = "Licencje zewnętrzne"
+third_party_hint = "Zasoby i biblioteki dołączone do SondaLink oraz ich licencje."
+section_assets = "Zasoby"
+section_rust = "Biblioteki Rust"
+section_npm = "Pakiety npm"
+licenses_search = "Znajdź pakiet lub licencję"
+licenses_none = "Żaden pakiet nie pasuje."
+licenses_loading = "Wczytywanie…"
+licenses_missing = "Ten build nie ma listy licencji (tworzy ją npm run build)."
+licenses_standard = "Pakiet nie zawiera pliku licencji; to standardowy tekst jego licencji."
+licenses_source = "Kod źródłowy tej wersji: {url}"
+
+[shortcuts]
+text = "Kliknij skrót i naciśnij nowe klawisze. Esc kończy bez zmiany; Backspace zostawia polecenie bez skrótu."
+search = "Znajdź polecenie lub klawisze"
+search_none = "Żadne polecenie nie pasuje."
+none = "brak"
+press = "Naciśnij klawisze…"
+reset = "Domyślny"
+reset_all = "Przywróć wszystkie domyślne"
+changed = "zmieniony"
+fixed = "Stałe"
+fixed_tabs = "Wybór karty 1 do 8, ostatnia karta"
+fixed_text = "Kopiowanie, wycinanie, wklejanie i cofanie w polach tekstowych"
+taken = "{keys} był skrótem polecenia „{command}”, które teraz nie ma skrótu."
+needs_modifier = "Samo {keys} blokowałoby pisanie. Użyj go z Ctrl lub Alt albo wybierz klawisz taki jak F1 do F12."
+reserved = "{keys} jest zarezerwowany dla pól tekstowych i kart, więc nie można go użyć."
+tab_new = "Otwórz kartę startową"
+tab_close = "Zamknij kartę"
+tab_next = "Następna karta"
+tab_previous = "Poprzednia karta"
+sidebar_toggle = "Pokaż lub ukryj panel boczny"
+settings_open = "Ustawienia"
+log_open = "Dziennik programu"
+app_quit = "Zakończ"
