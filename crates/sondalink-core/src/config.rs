@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::session::{self, Session};
+
 /// Current schema version of `config.toml`.
 pub const CONFIG_VERSION: u32 = 1;
 
@@ -78,6 +80,9 @@ pub struct AppConfig {
     /// the command has no shortcut.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub shortcuts: BTreeMap<String, String>,
+    /// The saved servers. Last, as TOML wants tables after values.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sessions: Vec<Session>,
 }
 
 impl Default for AppConfig {
@@ -87,6 +92,7 @@ impl Default for AppConfig {
             language: None,
             theme: Theme::default(),
             shortcuts: BTreeMap::new(),
+            sessions: Vec::new(),
         }
     }
 }
@@ -117,7 +123,73 @@ impl AppConfig {
         }
         let mut config: AppConfig = table.try_into()?;
         config.config_version = CONFIG_VERSION;
+        config.give_ids();
         Ok(config)
+    }
+
+    /// Gives an id to sessions written by hand without one, or with the id
+    /// of another: a password belongs to one session only.
+    fn give_ids(&mut self) {
+        let mut sessions: Vec<Session> = Vec::with_capacity(self.sessions.len());
+        for mut session in self.sessions.drain(..) {
+            if session.id.is_empty() || sessions.iter().any(|s| s.id == session.id) {
+                session.id = session::new_id(&sessions);
+            }
+            sessions.push(session);
+        }
+        self.sessions = sessions;
+    }
+
+    pub fn session(&self, id: &str) -> Option<&Session> {
+        self.sessions.iter().find(|s| s.id == id)
+    }
+
+    /// Replaces the session with the same id, or adds a new one.
+    pub fn put_session(&mut self, session: Session) {
+        match self.sessions.iter_mut().find(|s| s.id == session.id) {
+            Some(known) => *known = session,
+            None => self.sessions.push(session),
+        }
+    }
+
+    pub fn remove_session(&mut self, id: &str) -> Option<Session> {
+        let index = self.sessions.iter().position(|s| s.id == id)?;
+        Some(self.sessions.remove(index))
+    }
+
+    /// Takes the settings of an exported file and adds its sessions; those
+    /// that are here already are left out. Returns how many were added.
+    ///
+    /// Every added session gets a new id. An id from the file could belong
+    /// to a session here, whose saved password would then go to the server
+    /// the file names.
+    pub fn import(&mut self, file: AppConfig) -> usize {
+        let before = self.sessions.len();
+        for session in file.sessions {
+            if self.sessions.iter().any(|known| {
+                known.same_as(&Session {
+                    save_password: known.save_password,
+                    ..session.clone()
+                })
+            }) {
+                continue;
+            }
+            let session = Session {
+                id: session::new_id(&self.sessions),
+                // Passwords are not in the file.
+                save_password: false,
+                ..session
+            };
+            self.sessions.push(session);
+        }
+        self.language = file.language;
+        self.theme = file.theme;
+        self.shortcuts = file
+            .shortcuts
+            .into_iter()
+            .filter(|(id, keys)| valid_shortcut(id, keys))
+            .collect();
+        self.sessions.len() - before
     }
 
     pub fn to_toml(&self) -> Result<String, ConfigError> {
@@ -202,6 +274,58 @@ mod tests {
         assert_eq!(AppConfig::load(&path).unwrap(), config);
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.starts_with("# SondaLink configuration."), "{text}");
+    }
+
+    fn server(id: &str, host: &str) -> Session {
+        Session {
+            id: id.into(),
+            host: host.into(),
+            save_password: true,
+            ..Session::default()
+        }
+    }
+
+    #[test]
+    fn sessions_are_kept_replaced_and_removed() {
+        let mut config = AppConfig::default();
+        config.put_session(server("1", "a"));
+        config.put_session(server("2", "b"));
+        config.put_session(server("1", "c"));
+        let mut config = AppConfig::from_toml(&config.to_toml().unwrap()).unwrap();
+        assert_eq!(config.session("1").unwrap().host, "c");
+        assert_eq!(config.sessions.len(), 2);
+        assert!(config.remove_session("1").is_some());
+        assert!(config.remove_session("1").is_none());
+        assert_eq!(config.sessions, [server("2", "b")]);
+    }
+
+    #[test]
+    fn sessions_never_share_an_id() {
+        let text = "[[sessions]]\nhost = 'a'\n[[sessions]]\nid = '1'\n[[sessions]]\nid = '1'";
+        let sessions = AppConfig::from_toml(text).unwrap().sessions;
+        assert_eq!(sessions[1].id, "1");
+        assert!(!sessions[0].id.is_empty());
+        assert_ne!(sessions[2].id, "1");
+    }
+
+    #[test]
+    fn imported_sessions_do_not_get_at_saved_passwords() {
+        let mut config = AppConfig::default();
+        config.put_session(server("1", "mine"));
+        let file = AppConfig {
+            theme: Theme::Light,
+            sessions: vec![server("1", "theirs"), server("9", "mine")],
+            ..AppConfig::default()
+        };
+        assert_eq!(config.import(file.clone()), 1);
+        assert_eq!(config.theme, Theme::Light);
+        assert_eq!(config.session("1").unwrap().host, "mine");
+        let added = &config.sessions[1];
+        assert_eq!(added.host, "theirs");
+        assert_ne!(added.id, "1");
+        assert!(!added.save_password);
+        // Twice the same file adds nothing.
+        assert_eq!(config.import(file), 0);
     }
 
     #[test]

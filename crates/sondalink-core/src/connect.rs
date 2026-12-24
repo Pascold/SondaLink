@@ -1,0 +1,431 @@
+//! Connecting to a server: what a protocol needs from the rest of the
+//! program (saved passwords, trusted keys, questions to the user) and how
+//! it says what went wrong.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
+
+use crate::known_hosts::{HostKey, KnownHosts};
+use crate::secrets::{Secret, SecretStore};
+use crate::session::Session;
+
+/// Something only the user can answer while a connection is made. Texts
+/// that come from the server went through [`clean`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Question {
+    /// A server that was never connected to shows this key.
+    HostKey {
+        host: String,
+        port: u16,
+        key: HostKey,
+    },
+    #[serde(rename_all = "camelCase")]
+    Password {
+        user: String,
+        host: String,
+        /// The one before was refused.
+        again: bool,
+        can_remember: bool,
+        /// The session is set to save it.
+        remember: bool,
+    },
+    #[serde(rename_all = "camelCase")]
+    Passphrase {
+        file: String,
+        again: bool,
+        can_remember: bool,
+        /// The session is set to save it.
+        remember: bool,
+    },
+    /// Questions of the server, such as a one-time code.
+    Interactive {
+        host: String,
+        name: String,
+        instructions: String,
+        prompts: Vec<Prompt>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Prompt {
+    pub text: String,
+    /// The answer may be shown while it is typed.
+    pub echo: bool,
+}
+
+/// The answer to a [`Question`]; no answer means the user gave up.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Answer {
+    /// One for each field; none for a host key, which is trusted then.
+    #[serde(default)]
+    pub values: Vec<Secret>,
+    /// Save the password or passphrase if it is the right one.
+    #[serde(default)]
+    pub remember: bool,
+}
+
+/// Text of a server as it can be shown: one or more lines without control
+/// and direction characters, which could disguise it, and not endless.
+pub fn clean(text: &str) -> String {
+    const LONGEST: usize = 2000;
+    text.chars()
+        .filter(|&c| {
+            c == '\n'
+                || !(c.is_control()
+                    || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}'))
+        })
+        .take(LONGEST)
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ErrorKind {
+    /// The user gave up.
+    Cancelled,
+    /// The name of the host has no address.
+    HostNotFound,
+    ConnectionRefused,
+    TimedOut,
+    Unreachable,
+    /// Something else than an SSH server answers.
+    NotSsh,
+    NoCommonAlgorithm,
+    /// The server closed the connection.
+    Closed,
+    /// Another key than the trusted one: someone may be in between.
+    HostKeyChanged {
+        known: HostKey,
+        shown: HostKey,
+    },
+    KnownHosts,
+    LoginRefused,
+    /// The server has no login of the chosen kind.
+    MethodUnavailable {
+        offered: String,
+    },
+    KeyFileMissing {
+        file: String,
+    },
+    KeyFileInvalid {
+        file: String,
+    },
+    /// The public half was chosen instead of the private key.
+    KeyFilePublic {
+        file: String,
+    },
+    WrongPassphrase {
+        file: String,
+    },
+    AgentMissing,
+    AgentEmpty,
+    PasswordStore,
+    Other,
+}
+
+impl ErrorKind {
+    /// The text that says what happened and what to do.
+    pub fn text_key(&self) -> &'static str {
+        match self {
+            Self::Cancelled => "connect.error_cancelled",
+            Self::HostNotFound => "connect.error_host_not_found",
+            Self::ConnectionRefused => "connect.error_connection_refused",
+            Self::TimedOut => "connect.error_timed_out",
+            Self::Unreachable => "connect.error_unreachable",
+            Self::NotSsh => "connect.error_not_ssh",
+            Self::NoCommonAlgorithm => "connect.error_no_common_algorithm",
+            Self::Closed => "connect.error_closed",
+            Self::HostKeyChanged { .. } => "connect.error_host_key_changed",
+            Self::KnownHosts => "connect.error_known_hosts",
+            Self::LoginRefused => "connect.error_login_refused",
+            Self::MethodUnavailable { .. } => "connect.error_method_unavailable",
+            Self::KeyFileMissing { .. } => "connect.error_key_file_missing",
+            Self::KeyFileInvalid { .. } => "connect.error_key_file_invalid",
+            Self::KeyFilePublic { .. } => "connect.error_key_file_public",
+            Self::WrongPassphrase { .. } => "connect.error_wrong_passphrase",
+            Self::AgentMissing => "connect.error_agent_missing",
+            Self::AgentEmpty => "connect.error_agent_empty",
+            Self::PasswordStore => "connect.error_password_store",
+            Self::Other => "connect.error_other",
+        }
+    }
+}
+
+/// Why there is no connection: a text for the user, and the raw message
+/// for its details.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{}: {detail}", kind.text_key())]
+pub struct ConnectError {
+    pub kind: ErrorKind,
+    pub detail: String,
+}
+
+impl ConnectError {
+    pub fn new(kind: ErrorKind, detail: impl ToString) -> Self {
+        Self {
+            kind,
+            detail: clean(&detail.to_string()),
+        }
+    }
+
+    pub fn cancelled() -> Self {
+        Self::new(ErrorKind::Cancelled, "")
+    }
+
+    /// The placeholders of the text.
+    fn args(&self) -> BTreeMap<&'static str, &str> {
+        match &self.kind {
+            ErrorKind::MethodUnavailable { offered } => BTreeMap::from([("offered", &**offered)]),
+            ErrorKind::KeyFileMissing { file }
+            | ErrorKind::KeyFileInvalid { file }
+            | ErrorKind::KeyFilePublic { file }
+            | ErrorKind::WrongPassphrase { file } => BTreeMap::from([("file", &**file)]),
+            _ => BTreeMap::new(),
+        }
+    }
+}
+
+/// As the web view gets it: the key of a text and its placeholders.
+impl Serialize for ConnectError {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Changed<'a> {
+            known: &'a HostKey,
+            shown: &'a HostKey,
+        }
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Reply<'a> {
+            key: &'static str,
+            args: BTreeMap<&'static str, &'a str>,
+            detail: &'a str,
+            cancelled: bool,
+            changed_key: Option<Changed<'a>>,
+        }
+        Reply {
+            key: self.kind.text_key(),
+            args: self.args(),
+            detail: &self.detail,
+            cancelled: self.kind == ErrorKind::Cancelled,
+            changed_key: match &self.kind {
+                ErrorKind::HostKeyChanged { known, shown } => Some(Changed { known, shown }),
+                _ => None,
+            },
+        }
+        .serialize(serializer)
+    }
+}
+
+/// What a connection told about the server.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerInfo {
+    /// The name the server gives its software, such as `OpenSSH_9.9`.
+    pub software: String,
+    pub host_key: HostKey,
+}
+
+/// How far a connection got.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Step {
+    Connecting,
+    LoggingIn,
+}
+
+/// The user, as a protocol sees them.
+#[async_trait]
+pub trait User: Send + Sync {
+    /// The answer, `None` when the user gave up.
+    async fn ask(&self, question: Question) -> Option<Answer>;
+    fn step(&self, step: Step);
+}
+
+/// Everything a protocol needs to connect one session.
+pub struct Context {
+    pub session: Session,
+    /// A password typed in just now, used before the saved one.
+    pub typed: Option<Secret>,
+    /// Passwords the user types may be saved for the session.
+    pub can_remember: bool,
+    pub user: Arc<dyn User>,
+    pub secrets: Arc<dyn SecretStore>,
+    /// `known_hosts.toml`; `None` when nothing is saved.
+    pub known_hosts: Option<PathBuf>,
+}
+
+/// Runs `work` where it may block.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, ConnectError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|e| ConnectError::new(ErrorKind::Other, e))
+}
+
+/// Changes to the file run one after another, so none is lost.
+static KNOWN_HOSTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Reads `known_hosts.toml`, changes it and saves it.
+pub fn change_known_hosts(
+    path: &std::path::Path,
+    change: impl FnOnce(&mut KnownHosts),
+) -> Result<(), crate::config::ConfigError> {
+    let _guard = KNOWN_HOSTS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut hosts = KnownHosts::load(path)?;
+    change(&mut hosts);
+    hosts.save(path)
+}
+
+impl Context {
+    /// Asks the user, or fails with [`ErrorKind::Cancelled`].
+    pub async fn ask(&self, question: Question) -> Result<Answer, ConnectError> {
+        self.user
+            .ask(question)
+            .await
+            .ok_or_else(ConnectError::cancelled)
+    }
+
+    /// The password or passphrase to try first: the one typed in, or the
+    /// saved one.
+    pub async fn first_secret(&self) -> Result<Option<Secret>, ConnectError> {
+        if let Some(typed) = self.typed.as_ref().filter(|s| !s.is_empty()) {
+            return Ok(Some(typed.clone()));
+        }
+        if !(self.session.save_password && self.session.auth.has_secret()) {
+            return Ok(None);
+        }
+        let (secrets, id) = (self.secrets.clone(), self.session.id.clone());
+        blocking(move || secrets.get(&id))
+            .await?
+            .map_err(|e| ConnectError::new(ErrorKind::PasswordStore, e))
+    }
+
+    /// Saves a password that was right. The connection stands either way,
+    /// so a failure only goes to the log.
+    pub async fn remember(&self, secret: Secret) -> bool {
+        if !self.can_remember {
+            return false;
+        }
+        let (secrets, id) = (self.secrets.clone(), self.session.id.clone());
+        let saved = blocking(move || secrets.set(&id, &secret)).await;
+        match saved {
+            Ok(Ok(())) => true,
+            Ok(Err(error)) => {
+                tracing::error!("cannot save the password: {error}");
+                false
+            }
+            Err(error) => {
+                tracing::error!("cannot save the password: {error}");
+                false
+            }
+        }
+    }
+
+    /// The trusted key of the server.
+    pub async fn known_key(&self) -> Result<Option<HostKey>, ConnectError> {
+        let Some(path) = self.known_hosts.clone() else {
+            return Ok(None);
+        };
+        let (host, port) = (self.session.host.clone(), self.session.port);
+        blocking(move || KnownHosts::load(&path).map(|hosts| hosts.key(&host, port).cloned()))
+            .await?
+            .map_err(|e| ConnectError::new(ErrorKind::KnownHosts, e))
+    }
+
+    /// Trusts the key of the server from now on.
+    pub async fn trust(&self, key: HostKey) -> Result<(), ConnectError> {
+        let Some(path) = self.known_hosts.clone() else {
+            return Ok(());
+        };
+        let (host, port) = (self.session.host.clone(), self.session.port);
+        blocking(move || change_known_hosts(&path, |hosts| hosts.trust(&host, port, key)))
+            .await?
+            .map_err(|e| ConnectError::new(ErrorKind::KnownHosts, e))
+    }
+}
+
+/// What came of a login besides the connection.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tested {
+    pub server: ServerInfo,
+    /// A password was saved in the password store.
+    pub remembered: bool,
+}
+
+/// A protocol, as the worker sees it.
+#[async_trait]
+pub trait Connector: Send + Sync {
+    /// Connects, logs in and disconnects.
+    async fn test(&self, context: &Context) -> Result<Tested, ConnectError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Language;
+
+    #[test]
+    fn server_texts_are_cleaned() {
+        assert_eq!(clean(" a\x1b[31m\u{202e}b\r\nc\0 "), "a[31mb\nc");
+        assert_eq!(clean(&"x".repeat(9000)).len(), 2000);
+    }
+
+    #[test]
+    fn every_error_has_a_text_with_its_placeholders() {
+        let file = String::from("f");
+        let key = HostKey {
+            algorithm: "a".into(),
+            fingerprint: "b".into(),
+        };
+        let kinds = [
+            ErrorKind::Cancelled,
+            ErrorKind::HostNotFound,
+            ErrorKind::ConnectionRefused,
+            ErrorKind::TimedOut,
+            ErrorKind::Unreachable,
+            ErrorKind::NotSsh,
+            ErrorKind::NoCommonAlgorithm,
+            ErrorKind::Closed,
+            ErrorKind::HostKeyChanged {
+                known: key.clone(),
+                shown: key,
+            },
+            ErrorKind::KnownHosts,
+            ErrorKind::LoginRefused,
+            ErrorKind::MethodUnavailable {
+                offered: "x".into(),
+            },
+            ErrorKind::KeyFileMissing { file: file.clone() },
+            ErrorKind::KeyFileInvalid { file: file.clone() },
+            ErrorKind::KeyFilePublic { file: file.clone() },
+            ErrorKind::WrongPassphrase { file },
+            ErrorKind::AgentMissing,
+            ErrorKind::AgentEmpty,
+            ErrorKind::PasswordStore,
+            ErrorKind::Other,
+        ];
+        for kind in kinds {
+            let error = ConnectError::new(kind, "");
+            let args: Vec<(&str, &str)> = error.args().into_iter().collect();
+            for language in [Language::En, Language::Pl] {
+                let key = error.kind.text_key();
+                let text = crate::i18n::text(language, key, &args);
+                assert_ne!(text, key);
+                assert!(!text.contains('{'), "{text}");
+            }
+        }
+        for problem in crate::session::Problem::ALL {
+            let key = problem.text_key();
+            assert_ne!(crate::i18n::text(Language::En, key, &[]), key);
+        }
+    }
+}

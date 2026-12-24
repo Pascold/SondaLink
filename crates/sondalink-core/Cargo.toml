@@ -10,12 +10,17 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+async-trait = "0.1.92"
 directories = "6.0.0"
+getrandom = "0.4.4"
+keyring = "4.2"
 serde = { version = "1.0.230", features = ["derive"] }
 sys-locale = "0.3.2"
 thiserror = "2.0.24"
+tokio = { version = "1.55.0", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
 toml = "1.2.3"
 tracing = "0.1.45"
+zeroize = "1.9.2"
 
 [dev-dependencies]
 tempfile = "3.27.0"

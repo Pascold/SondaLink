@@ -3,11 +3,16 @@
 //! depend on this one.
 
 pub mod config;
+pub mod connect;
 pub mod i18n;
+pub mod known_hosts;
 pub mod log;
 pub mod paths;
 pub mod private;
+pub mod secrets;
+pub mod session;
 pub mod window;
+pub mod worker;
 
 /// Name of the application, as shown to the user.
 pub const APP_NAME: &str = "SondaLink";
