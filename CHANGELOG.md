@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A settings file that cannot be read is copied before it is replaced.
 - Program log in the window and in the data folder, which also keeps the log
   of the run before.
+- Session manager: saved servers in folders with search, a form, and export
+  and import together with the settings. Passwords are kept only in the
+  password store of the system, and exports have none.
+- Connection test over SSH with every login method: password, key file
+  (OpenSSH, PEM and PuTTY), SSH agent and questions of the server, also two
+  of them in a row.
+- Host keys are shown before they are trusted. A changed key is refused,
+  with both fingerprints.
 - The licenses of the libraries in *Help → About SondaLink*.
 - Application icon, embedded into the Windows executable, and a social
   preview image.

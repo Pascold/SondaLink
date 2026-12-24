@@ -24,8 +24,9 @@ która działa dalej, gdy pracujesz. Nie potrzebuje instalatora: jej okno
 korzysta z web view, który system już ma.
 
 > **SondaLink jest na wczesnym etapie prac.** Nie ma jeszcze wydania,
-> a program nie łączy się jeszcze z serwerami. Funkcje poniżej to plan wersji
-> 0.1.0; [Plany](#plany) pokazują, co jest gotowe.
+> a program zapisuje serwery i sprawdza logowanie SSH, ale nie otwiera jeszcze
+> terminala ani plików. Funkcje poniżej to plan wersji 0.1.0;
+> [Plany](#plany) pokazują, co jest gotowe.
 
 ## Funkcje
 
@@ -52,7 +53,7 @@ Planowane w wersji 0.1.0:
 
 | Protokół | Stan |
 |---|---|
-| SSH (terminal, tunele) | Planowany w 0.1.0 |
+| SSH (terminal, tunele) | Działa logowanie, reszta planowana w 0.1.0 |
 | SFTP | Planowany w 0.1.0 |
 | FTPS (jawny i niejawny TLS) | Planowany w 0.1.0 |
 | FTP | Planowany w 0.1.0, z ostrzeżeniem: hasło nie jest szyfrowane |
@@ -101,8 +102,22 @@ gh attestation verify sondalink-vX.Y.Z-windows-x86_64.exe --repo Pascold/SondaLi
 ## Użycie
 
 Okno ma menu, panel boczny na sesje, karty i pasek stanu. Otwiera się tam,
-gdzie zostało zamknięte. SondaLink jeszcze się nie łączy; ta sekcja będzie
-rosła razem z [planami](#plany).
+gdzie zostało zamknięte. Ta sekcja będzie rosła razem z [planami](#plany).
+
+- **Sesje** to zapisane serwery w panelu bocznym, w folderach i z
+  wyszukiwaniem. Nową doda *Plik → Nowa sesja*. Dwuklik albo `Enter`
+  sprawdza połączenie, `F2` edytuje, `Delete` usuwa; reszta jest w menu
+  prawego przycisku.
+- **Logowanie**: hasłem, plikiem klucza (OpenSSH, PEM albo PuTTY `.ppk`),
+  przez agenta SSH albo odpowiedziami na pytania serwera, na przykład o kod
+  jednorazowy. Serwer może wymagać dwóch metod naraz.
+- **Hasła** zapisuje tylko systemowy magazyn haseł i tylko wtedy, gdy
+  zaznaczysz tę opcję. Bez tego SondaLink pyta przy każdym połączeniu.
+- **Klucze serwerów**: pierwsze połączenie pokazuje odcisk klucza serwera i
+  pyta, czy mu ufasz. Gdy klucz się zmieni, SondaLink odmawia połączenia i
+  pokazuje oba odciski.
+- **Eksport i import** (menu *Plik*): ustawienia i sesje w jednym pliku, bez
+  haseł. Import dodaje sesje do tych, które już są.
 
 - **Ustawienia** (*Plik → Ustawienia*): język, motyw (jasny, ciemny albo
   systemowy) i wszystkie skróty klawiszowe. Zmiana działa i zapisuje się od
@@ -113,6 +128,7 @@ rosła razem z [planami](#plany).
 
 | Skrót | Działanie |
 |---|---|
+| `Ctrl+Shift+N` | Nowa sesja |
 | `Ctrl+Shift+T` | Otwórz kartę startową |
 | `Ctrl+Shift+W` | Zamknij kartę |
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` | Następna lub poprzednia karta |
@@ -133,15 +149,21 @@ Na macOS zamiast `Ctrl` jest `Cmd`.
 
 | Plik | Zawartość |
 |---|---|
-| `config.toml` | Ustawienia |
+| `config.toml` | Ustawienia i sesje, bez haseł |
 | `config.toml.bak` | Kopia ustawień, których nie udało się odczytać |
+| `known_hosts.toml` | Serwery, którym ufasz, z odciskami kluczy |
 | `window.toml` | Rozmiar i położenie okna |
 | `sondalink.log`, `sondalink.old.log` | Dziennik tego i poprzedniego uruchomienia |
 
 Aby trzymać te pliki gdzie indziej, na przykład na pendrivie, ustaw zmienną
 środowiskową `SONDALINK_HOME` na wybrany folder.
 
-Web view ma własny folder, w nim szerokość panelu bocznego:
+Hasła są w magazynie systemu, jako wpisy `SondaLink`: w Menedżerze
+poświadczeń Windows, w pęku kluczy macOS albo w Secret Service na Linuksie.
+Usunięcie sesji usuwa też jej hasło.
+
+Web view ma własny folder, w nim szerokość panelu bocznego i zwinięte
+foldery sesji:
 
 | System | Folder web view |
 |---|---|
@@ -151,8 +173,9 @@ Web view ma własny folder, w nim szerokość panelu bocznego:
 
 ### Co wysyła SondaLink
 
-SondaLink nie ma telemetrii, kont ani własnego serwera. Na razie nie
-nawiązuje żadnych połączeń; linki z menu otwierają się w przeglądarce.
+SondaLink nie ma telemetrii, kont ani własnego serwera. Łączy się tylko z
+serwerami, które podasz, i tylko na Twoje polecenie, oraz z agentem SSH
+na Twoim komputerze. Linki z menu otwierają się w przeglądarce.
 
 W systemie Windows okno rysuje Microsoft Edge WebView2, część systemu, która
 może wysyłać
@@ -167,6 +190,14 @@ install webkit2gtk4.1` na Fedorze.
 
 **Windows: okno zostaje puste** — brakuje Microsoft Edge WebView2 Runtime
 albo jest uszkodzony. Zainstaluj go od Microsoftu (środowisko „Evergreen”).
+
+**Linux: hasła nie da się zapisać** — potrzebna jest usługa Secret Service,
+na przykład GNOME Keyring albo KWallet. Bez niej SondaLink pyta o hasło przy
+każdym połączeniu.
+
+**Klucz serwera się zmienił** — zapytaj właściciela serwera, czy go wymienił,
+na przykład po ponownej instalacji. Dopiero wtedy wybierz *Zapomnij stary
+klucz*.
 
 ## Budowanie ze źródeł
 
@@ -194,13 +225,14 @@ Workspace ma takie crate'y:
 ## Rozwój
 
 Testy nie potrzebują serwera: `npm run build`, potem
-`cargo test --workspace`. Zobacz [CONTRIBUTING.md](CONTRIBUTING.md).
+`cargo test --workspace`. Część testów działa na prawdziwym OpenSSH w
+kontenerze. Zobacz [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Plany
 
 - [x] Repozytorium, CI i workflow wydań
 - [x] Główne okno: menu, karty, ustawienia (język, motyw)
-- [ ] Menedżer sesji z hasłami w systemowym magazynie haseł, logowanie SSH
+- [x] Menedżer sesji z hasłami w systemowym magazynie haseł, logowanie SSH
 - [ ] Terminal
 - [ ] Pliki SFTP w dwóch panelach i obok terminala
 - [ ] Silnik przesyłania i kolejka

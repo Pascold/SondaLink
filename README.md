@@ -23,9 +23,10 @@ machines: a terminal and the files of the server side by side, and a
 transfer queue that keeps going while you work. It needs no installer: its
 window uses the web view the system already has.
 
-> **SondaLink is in early development.** There is no release yet, and it
-> cannot connect to a server yet. The features below are the plan for version
-> 0.1.0; the [Roadmap](#roadmap) shows which parts are done.
+> **SondaLink is in early development.** There is no release yet. It
+> saves servers and checks the SSH login, but does not open a terminal or
+> files yet. The features below are the plan for version 0.1.0; the
+> [Roadmap](#roadmap) shows which parts are done.
 
 ## Features
 
@@ -50,7 +51,7 @@ Planned for version 0.1.0:
 
 | Protocol | Status |
 |---|---|
-| SSH (terminal, tunnels) | Planned for 0.1.0 |
+| SSH (terminal, tunnels) | The login works, the rest is planned for 0.1.0 |
 | SFTP | Planned for 0.1.0 |
 | FTPS (explicit and implicit TLS) | Planned for 0.1.0 |
 | FTP | Planned for 0.1.0, with a warning: the password is not encrypted |
@@ -98,8 +99,23 @@ gh attestation verify sondalink-vX.Y.Z-windows-x86_64.exe --repo Pascold/SondaLi
 ## Usage
 
 The window has a menu, a side panel for the sessions, tabs and a status bar.
-It opens where it was closed. SondaLink cannot connect yet; this section
-grows with the [Roadmap](#roadmap).
+It opens where it was closed. This section grows with the
+[Roadmap](#roadmap).
+
+- **Sessions** are the saved servers in the side panel, in folders and with
+  search. *File → New session* adds one. A double click or `Enter` tests the
+  connection, `F2` edits, `Delete` deletes; the rest is in the menu of the
+  right mouse button.
+- **Login**: with a password, a key file (OpenSSH, PEM or PuTTY `.ppk`), an
+  SSH agent, or answers to the questions of the server, such as a one-time
+  code. A server may ask for two methods in a row.
+- **Passwords** are saved only in the password store of the system, and only
+  if you tick that option. Otherwise SondaLink asks at every connection.
+- **Host keys**: the first connection shows the fingerprint of the server's
+  key and asks if you trust it. If the key changes, SondaLink refuses to
+  connect and shows both fingerprints.
+- **Export and import** (*File* menu): the settings and sessions in one file,
+  without passwords. An import adds its sessions to the ones you have.
 
 - **Settings** (*File → Settings*): the language, the theme (light, dark or
   the one of the system) and every keyboard shortcut. A change applies and is
@@ -109,6 +125,7 @@ grows with the [Roadmap](#roadmap).
 
 | Shortcut | Action |
 |---|---|
+| `Ctrl+Shift+N` | New session |
 | `Ctrl+Shift+T` | Open the start tab |
 | `Ctrl+Shift+W` | Close the tab |
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` | Next or previous tab |
@@ -129,15 +146,21 @@ On macOS it is `Cmd` instead of `Ctrl`.
 
 | File | Contents |
 |---|---|
-| `config.toml` | Settings |
+| `config.toml` | Settings and sessions, without passwords |
 | `config.toml.bak` | A copy of settings that could not be read |
+| `known_hosts.toml` | The servers you trust, with the fingerprints of their keys |
 | `window.toml` | Size and position of the window |
 | `sondalink.log`, `sondalink.old.log` | The log of this run and of the one before |
 
 To keep these files somewhere else, for example on a USB stick, set the
 environment variable `SONDALINK_HOME` to a folder.
 
-The web view keeps a folder of its own, with the width of the side panel:
+Passwords are in the store of the system, as `SondaLink` entries: in the
+Windows Credential Manager, the macOS Keychain or the Secret Service on
+Linux. Deleting a session deletes its password too.
+
+The web view keeps a folder of its own, with the width of the side panel and
+the closed session folders:
 
 | System | Web view folder |
 |---|---|
@@ -147,8 +170,9 @@ The web view keeps a folder of its own, with the width of the side panel:
 
 ### What SondaLink sends
 
-SondaLink has no telemetry, no account and no server of its own. It makes no
-connections yet; the links in the menu open in your browser.
+SondaLink has no telemetry, no account and no server of its own. It connects
+only to the servers you enter, when you ask it to, and to the SSH agent of
+your computer. The links in the menu open in your browser.
 
 On Windows the window is drawn by Microsoft Edge WebView2, a part of the
 system that can send
@@ -163,6 +187,14 @@ install webkit2gtk4.1` on Fedora.
 
 **Windows: the window stays empty** — the Microsoft Edge WebView2 Runtime
 is missing or broken. Install it from Microsoft (the "Evergreen" runtime).
+
+**Linux: passwords cannot be saved** — a Secret Service is needed, such as
+GNOME Keyring or KWallet. Without one SondaLink asks for the password at
+every connection.
+
+**The key of the server has changed** — ask the owner of the server if it was
+replaced, for example by a new installation. Only then choose *Forget the
+old key*.
 
 ## Building from source
 
@@ -190,13 +222,14 @@ The workspace has these crates:
 ## Development
 
 The tests need no server: `npm run build`, then `cargo test --workspace`.
+More of them run against a real OpenSSH in a container.
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Roadmap
 
 - [x] Repository, CI and release workflow
 - [x] Main window: menu, tabs, settings (language, theme)
-- [ ] Session manager with passwords in the system password store, SSH login
+- [x] Session manager with passwords in the system password store, SSH login
 - [ ] Terminal
 - [ ] SFTP files in two panels and next to the terminal
 - [ ] Transfer engine and queue
