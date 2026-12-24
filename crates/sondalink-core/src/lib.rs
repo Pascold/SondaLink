@@ -13,6 +13,7 @@ pub mod private;
 pub mod secrets;
 pub mod session;
 pub mod terminal;
+pub mod transfer;
 pub mod window;
 pub mod worker;
 

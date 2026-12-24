@@ -267,6 +267,8 @@ pub struct Context {
     pub secrets: Arc<dyn SecretStore>,
     /// `known_hosts.toml`; `None` when nothing is saved.
     pub known_hosts: Option<PathBuf>,
+    /// The connection is for transfers: speed matters more than memory.
+    pub bulk: bool,
 }
 
 /// Runs `work` where it may block.

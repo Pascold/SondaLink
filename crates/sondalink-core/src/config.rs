@@ -128,6 +128,47 @@ impl TerminalConfig {
     }
 }
 
+/// How files are transferred.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TransferConfig {
+    /// Connections used at the same time.
+    pub connections: u32,
+    /// The most KiB in a second, 0 for no limit.
+    pub upload_limit: u32,
+    pub download_limit: u32,
+}
+
+impl Default for TransferConfig {
+    fn default() -> Self {
+        Self {
+            connections: 2,
+            upload_limit: 0,
+            download_limit: 0,
+        }
+    }
+}
+
+impl TransferConfig {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// The settings with every value in its limits.
+    pub fn sane(self) -> Self {
+        // Less would look as if nothing moved.
+        let limit = |limit: u32| match limit {
+            0 => 0,
+            limit => limit.clamp(10, 10_000_000),
+        };
+        Self {
+            connections: self.connections.clamp(1, 10),
+            upload_limit: limit(self.upload_limit),
+            download_limit: limit(self.download_limit),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
@@ -146,6 +187,8 @@ pub struct AppConfig {
     pub bookmarks: Vec<String>,
     #[serde(skip_serializing_if = "TerminalConfig::is_default")]
     pub terminal: TerminalConfig,
+    #[serde(skip_serializing_if = "TransferConfig::is_default")]
+    pub transfers: TransferConfig,
     /// The saved servers. Last, as TOML wants tables after values.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sessions: Vec<Session>,
@@ -160,6 +203,7 @@ impl Default for AppConfig {
             shortcuts: BTreeMap::new(),
             bookmarks: Vec::new(),
             terminal: TerminalConfig::default(),
+            transfers: TransferConfig::default(),
             sessions: Vec::new(),
         }
     }
@@ -192,6 +236,7 @@ impl AppConfig {
         let mut config: AppConfig = table.try_into()?;
         config.config_version = CONFIG_VERSION;
         config.terminal = config.terminal.sane();
+        config.transfers = config.transfers.sane();
         config.bookmarks = session::sane_bookmarks(config.bookmarks);
         config.give_ids();
         Ok(config)
@@ -257,6 +302,7 @@ impl AppConfig {
         self.language = file.language;
         self.theme = file.theme;
         self.terminal = file.terminal;
+        self.transfers = file.transfers;
         self.shortcuts = file
             .shortcuts
             .into_iter()

@@ -137,6 +137,22 @@ pub fn is_allowed(name: &str, windows: bool) -> bool {
         || numbered("LPT"))
 }
 
+/// A name Windows takes, as close to `name` as it can be.
+pub fn for_windows(name: &str) -> String {
+    let odd = |c: char| c.is_ascii_control() || "\\:*?\"<>|".contains(c);
+    let mut changed = name.replace(odd, "_");
+    if changed.ends_with(['.', ' ']) {
+        changed.pop();
+        changed.push('_');
+    }
+    if !is_allowed(&changed, true) {
+        // A device.
+        let end = changed.find('.').unwrap_or(changed.len());
+        changed.insert(end, '_');
+    }
+    changed
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

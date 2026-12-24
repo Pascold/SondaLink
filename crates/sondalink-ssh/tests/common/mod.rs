@@ -63,6 +63,8 @@ pub struct Desk {
     pub dir: tempfile::TempDir,
     pub store: Arc<MemoryStore>,
     pub user: Arc<Script>,
+    /// Connects as for transfers.
+    pub bulk: bool,
 }
 
 impl Desk {
@@ -71,6 +73,7 @@ impl Desk {
             dir: tempfile::tempdir().unwrap(),
             store: Arc::default(),
             user: Arc::default(),
+            bulk: false,
         }
     }
 
@@ -119,6 +122,7 @@ impl Desk {
             user: self.user.clone(),
             secrets: self.store.clone(),
             known_hosts: Some(self.known_hosts()),
+            bulk: self.bulk,
         };
         tokio::time::timeout(Duration::from_secs(30), Ssh.login(&context))
             .await

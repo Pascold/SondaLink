@@ -8,7 +8,7 @@ pub mod tree;
 
 use async_trait::async_trait;
 use futures_util::{stream, StreamExt as _};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::connect::{clean, ConnectError};
 
@@ -16,7 +16,7 @@ use crate::connect::{clean, ConnectError};
 const MOST_LINKS: usize = 2000;
 const LINKS_AT_ONCE: usize = 32;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Kind {
     File,
@@ -80,7 +80,7 @@ pub struct Crumb {
     pub path: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FileErrorKind {
     NotFound,
     Denied,
@@ -95,6 +95,16 @@ pub enum FileErrorKind {
     TimedOut,
     /// The system did not take it into the trash.
     NotTrashed,
+    /// The file ended up shorter or longer than it should be.
+    Incomplete,
+    /// The file changed while it was copied.
+    Changed,
+    /// The file that should be continued is not the beginning of the other.
+    NotTheSame,
+    /// A link to a folder, which transfers do not follow.
+    FolderLink,
+    /// Neither a file nor a folder.
+    Special,
     /// The connection is gone.
     Closed,
     Other,
@@ -114,6 +124,11 @@ impl FileErrorKind {
             Self::Unsupported => "files.error_unsupported",
             Self::TimedOut => "files.error_timed_out",
             Self::NotTrashed => "files.error_not_trashed",
+            Self::Incomplete => "files.error_incomplete",
+            Self::Changed => "files.error_changed",
+            Self::NotTheSame => "files.error_not_the_same",
+            Self::FolderLink => "files.error_folder_link",
+            Self::Special => "files.error_special",
             Self::Closed => "files.error_closed",
             Self::Other => "files.error_other",
         }
@@ -179,10 +194,71 @@ impl Serialize for FileError {
     }
 }
 
+/// A file that is read in order. Dropping it closes it.
+#[async_trait]
+pub trait FileReader: Send {
+    /// The next piece, `None` at the end of the file.
+    async fn read(&mut self) -> Result<Option<Vec<u8>>, FileError>;
+
+    /// About the open file, as it is now.
+    async fn meta(&mut self) -> Result<Meta, FileError>;
+}
+
+/// A file that is written in order. Dropping it closes it, and nobody
+/// knows then what of the last pieces arrived.
+#[async_trait]
+pub trait FileWriter: Send {
+    /// The size a piece should have.
+    fn piece(&self) -> usize;
+
+    /// Sends the next piece. An error may be about one sent before.
+    async fn write(&mut self, piece: Vec<u8>) -> Result<(), FileError>;
+
+    /// How many of the bytes sent the server has confirmed.
+    fn confirmed(&self) -> u64;
+
+    /// Waits until the server confirmed everything and closed the file.
+    /// Gives it the date `modified` if the server can do that. Returns
+    /// what the file is then.
+    async fn finish(&mut self, modified: Option<i64>) -> Result<Meta, FileError>;
+}
+
+/// Where the writing of a file starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Start {
+    /// A new file; fails if there is something already.
+    New,
+    /// At the beginning. What was there is gone.
+    Over,
+    /// At this position of the file that is there.
+    At(u64),
+}
+
 /// The files of a server. Paths and names are texts of [`name`].
 #[async_trait]
 pub trait RemoteFs: Send + Sync {
     fn capabilities(&self) -> Capabilities;
+
+    /// Several things can be done at the same time without waiting for
+    /// each other.
+    fn is_shared(&self) -> bool {
+        false
+    }
+
+    /// Opens a file to read it from a position on. `size` is what it is
+    /// thought to have, so that no time is lost asking.
+    async fn read(
+        &self,
+        path: &str,
+        _from: u64,
+        _size: Option<u64>,
+    ) -> Result<Box<dyn FileReader>, FileError> {
+        Err(FileError::new(FileErrorKind::Unsupported, path))
+    }
+
+    async fn write(&self, path: &str, _start: Start) -> Result<Box<dyn FileWriter>, FileError> {
+        Err(FileError::new(FileErrorKind::Unsupported, path))
+    }
 
     /// The path of `name` in `folder`. Fails for a name that would lead
     /// anywhere else.
@@ -326,7 +402,7 @@ pub async fn open(fs: &dyn RemoteFs, folder: &str, typed: &str) -> Result<Listin
 }
 
 /// What can be created in a folder.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum New {
     Folder,
@@ -388,6 +464,22 @@ pub async fn rename(
     fs.rename(&source, &target).await
 }
 
+/// Moves files into another folder of the same disk. Stops at the first
+/// one that cannot be moved.
+pub async fn relocate(
+    fs: &dyn RemoteFs,
+    folder: &str,
+    names: &[String],
+    to: &str,
+) -> Result<(), FileError> {
+    for name in names {
+        let source = fs.join(folder, name)?;
+        let target = free_path(fs, to, name).await?;
+        fs.rename(&source, &target).await?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -428,6 +520,11 @@ mod tests {
             Unsupported,
             TimedOut,
             NotTrashed,
+            Incomplete,
+            Changed,
+            NotTheSame,
+            FolderLink,
+            Special,
             Closed,
             Other,
         ] {

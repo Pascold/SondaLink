@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 /// development and portable setups).
 pub const HOME_ENV: &str = "SONDALINK_HOME";
 
-/// All files live in one folder: `config.toml`,
-/// `known_hosts.toml`, `window.toml` and the logs.
+/// All files live in one folder: `config.toml`, `known_hosts.toml`,
+/// `window.toml`, `queue.json` and the logs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppPaths {
     base: PathBuf,
@@ -46,6 +46,11 @@ impl AppPaths {
         self.base.join("window.toml")
     }
 
+    /// The transfers that are not done yet, see [`crate::transfer`].
+    pub fn queue_file(&self) -> PathBuf {
+        self.base.join("queue.json")
+    }
+
     /// The log of this run.
     pub fn log_file(&self) -> PathBuf {
         self.base.join("sondalink.log")
@@ -70,6 +75,7 @@ mod tests {
             paths.config_file(),
             paths.known_hosts_file(),
             paths.window_file(),
+            paths.queue_file(),
             paths.log_file(),
             paths.previous_log_file(),
         ] {

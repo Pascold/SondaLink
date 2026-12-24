@@ -12,6 +12,7 @@ use serde::Serialize;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::AbortHandle;
 
+use crate::config::TransferConfig;
 use crate::connect::{
     Answer, ConnectError, Connector, Context, ErrorKind, Login, Question, ServerInfo, Step, User,
 };
@@ -19,6 +20,7 @@ use crate::files::RemoteFs;
 use crate::secrets::{Secret, SecretStore};
 use crate::session::Session;
 use crate::terminal::{pump, Ended, Flow, Input, Link, Shell, Size};
+use crate::transfer::Transfers;
 
 /// Number of a connection, chosen by the window.
 pub type RequestId = u64;
@@ -50,6 +52,8 @@ pub enum Event {
         request: RequestId,
         ended: Ended,
     },
+    /// The transfers moved on.
+    Transfers(Box<crate::transfer::Summary>),
 }
 
 type Listener = Arc<dyn Fn(Event) + Send + Sync>;
@@ -68,9 +72,13 @@ pub struct Target {
 pub type OutputSink = Box<dyn Fn(Vec<u8>) + Send + Sync>;
 
 /// A connection in use; the last terminal or files on it close it.
-struct SharedLink {
-    link: Arc<dyn Link>,
+pub(crate) struct SharedLink {
+    pub link: Arc<dyn Link>,
     runtime: tokio::runtime::Handle,
+    pub session: Session,
+    /// The password the user typed for it, for more connections to the
+    /// same server while this one is in use.
+    pub typed: Option<Secret>,
 }
 
 impl Drop for SharedLink {
@@ -111,7 +119,7 @@ impl State {
     }
 }
 
-struct Shared {
+pub(crate) struct Shared {
     connector: Arc<dyn Connector>,
     secrets: Arc<dyn SecretStore>,
     known_hosts: Option<PathBuf>,
@@ -137,21 +145,36 @@ impl Shared {
 }
 
 impl Shared {
+    pub(crate) fn tell_event(&self, event: Event) {
+        (self.listener)(event);
+    }
+
     async fn login(
         self: &Arc<Self>,
         request: RequestId,
         target: Target,
     ) -> Result<Login, ConnectError> {
+        let window = Arc::new(Window {
+            request,
+            shared: self.clone(),
+        });
+        self.login_as(window, target, false).await
+    }
+
+    async fn login_as(
+        &self,
+        user: Arc<dyn User>,
+        target: Target,
+        bulk: bool,
+    ) -> Result<Login, ConnectError> {
         let context = Context {
             session: target.session,
             typed: target.typed,
             can_remember: target.can_remember,
-            user: Arc::new(Window {
-                request,
-                shared: self.clone(),
-            }),
+            user,
             secrets: self.secrets.clone(),
             known_hosts: self.known_hosts.clone(),
+            bulk,
         };
         self.connector.login(&context).await
     }
@@ -184,12 +207,38 @@ impl Shared {
         target: Target,
         runtime: tokio::runtime::Handle,
     ) -> Result<(Arc<SharedLink>, bool), ConnectError> {
-        let login = self.login(request, target).await?;
-        let link = Arc::new(SharedLink {
-            link: login.link.into(),
-            runtime,
+        let window = Window {
+            request,
+            shared: self.clone(),
+        };
+        let keeper = Arc::new(Keeper::new(Some(window), target.typed.clone()));
+        let session = target.session.clone();
+        let login = self.login_as(keeper.clone(), target, false).await?;
+        Ok(keeper.link(session, login, runtime))
+    }
+
+    /// Logs in to carry files. Without `ask`, it fails with
+    /// [`ErrorKind::Cancelled`] if only the user could help.
+    pub(crate) async fn bulk_login(
+        self: &Arc<Self>,
+        request: RequestId,
+        target: Target,
+        ask: bool,
+        runtime: tokio::runtime::Handle,
+    ) -> Result<(Arc<SharedLink>, bool), ConnectError> {
+        let window = ask.then(|| Window {
+            request,
+            shared: self.clone(),
         });
-        Ok((link, login.remembered))
+        let keeper = Arc::new(Keeper::new(window, target.typed.clone()));
+        let session = target.session.clone();
+        let login = self.login_as(keeper.clone(), target, true).await?;
+        Ok(keeper.link(session, login, runtime))
+    }
+
+    /// The questions of `request` do not matter any more.
+    pub(crate) fn forget_questions(&self, request: RequestId) {
+        self.state().questions.retain(|_, (of, _)| *of != request);
     }
 
     /// Keeps files open until their connection is lost.
@@ -330,6 +379,60 @@ impl User for Window {
     }
 }
 
+/// Remembers the password the user types, as the connection may need it
+/// for another one.
+struct Keeper {
+    window: Option<Window>,
+    typed: Mutex<Option<Secret>>,
+}
+
+impl Keeper {
+    fn new(window: Option<Window>, typed: Option<Secret>) -> Self {
+        Self {
+            window,
+            typed: Mutex::new(typed.filter(|typed| !typed.is_empty())),
+        }
+    }
+
+    fn link(
+        &self,
+        session: Session,
+        login: Login,
+        runtime: tokio::runtime::Handle,
+    ) -> (Arc<SharedLink>, bool) {
+        let mut typed = self.typed.lock().unwrap_or_else(PoisonError::into_inner);
+        let link = Arc::new(SharedLink {
+            link: login.link.into(),
+            runtime,
+            session,
+            typed: typed.take(),
+        });
+        (link, login.remembered)
+    }
+}
+
+#[async_trait]
+impl User for Keeper {
+    async fn ask(&self, question: Question) -> Option<Answer> {
+        let is_password = matches!(
+            question,
+            Question::Password { .. } | Question::Passphrase { .. }
+        );
+        let answer = self.window.as_ref()?.ask(question).await?;
+        if is_password {
+            let mut typed = self.typed.lock().unwrap_or_else(PoisonError::into_inner);
+            *typed = answer.values.first().cloned();
+        }
+        Some(answer)
+    }
+
+    fn step(&self, step: Step) {
+        if let Some(window) = &self.window {
+            window.step(step);
+        }
+    }
+}
+
 /// Runs connections on threads of its own. Dropping it ends them.
 pub struct Worker {
     shared: Arc<Shared>,
@@ -413,6 +516,23 @@ impl Worker {
             let login = still_there(link).map(|link| (link, false));
             shared.files(request, String::new(), login).await;
         });
+    }
+
+    /// The server `request` is connected to and the password typed for it,
+    /// to log in once more. The password never leaves this program.
+    pub fn origin(&self, request: RequestId) -> Option<(Session, Option<Secret>)> {
+        let link = self.shared.state().link(request)?;
+        Some((link.session.clone(), link.typed.clone()))
+    }
+
+    /// Starts the queue of transfers, see [`Transfers`]. It is kept in
+    /// `file`, or only in memory.
+    pub fn transfers(
+        &self,
+        file: Option<PathBuf>,
+        settings: TransferConfig,
+    ) -> std::io::Result<Transfers> {
+        Transfers::start(self.shared.clone(), file, settings)
     }
 
     /// The files `request` opened, while they are there.

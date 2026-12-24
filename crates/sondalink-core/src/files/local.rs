@@ -6,8 +6,13 @@ use std::time::UNIX_EPOCH;
 
 use async_trait::async_trait;
 
-use super::{name, Capabilities, Entry, FileError, FileErrorKind, Kind, Meta, RemoteFs};
+use super::{
+    name, Capabilities, Entry, FileError, FileErrorKind, FileReader, FileWriter, Kind, Meta,
+    RemoteFs, Start,
+};
 use crate::connect::ConnectError;
+
+mod flow;
 
 /// The disks of this computer. As they work without a network, but can be
 /// slow all the same, everything runs where it may block.
@@ -176,6 +181,27 @@ impl RemoteFs for LocalFs {
         }
     }
 
+    fn is_shared(&self) -> bool {
+        true
+    }
+
+    async fn read(
+        &self,
+        path: &str,
+        from: u64,
+        size: Option<u64>,
+    ) -> Result<Box<dyn FileReader>, FileError> {
+        let path = to_path(path);
+        let reader = blocking(move || flow::Reader::open(&path, from, size)).await?;
+        Ok(Box::new(reader))
+    }
+
+    async fn write(&self, path: &str, start: Start) -> Result<Box<dyn FileWriter>, FileError> {
+        let path = to_path(path);
+        let writer = blocking(move || flow::Writer::open(&path, start)).await?;
+        Ok(Box::new(writer))
+    }
+
     #[cfg(windows)]
     fn join(&self, folder: &str, name: &str) -> Result<String, FileError> {
         if folder == COMPUTER {
@@ -326,6 +352,23 @@ impl RemoteFs for LocalFs {
     }
 }
 
+/// A link to a folder. Windows makes junctions for everyone, unlike
+/// symbolic links.
+#[cfg(test)]
+pub(crate) fn link_folder(link: &Path, target: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link).unwrap();
+    #[cfg(windows)]
+    assert!(std::process::Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        // It takes a slash for an option.
+        .args([link, target].map(|path| std::path::absolute(path).unwrap()))
+        .output()
+        .unwrap()
+        .status
+        .success());
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::tree::{self, Job};
@@ -365,22 +408,6 @@ mod tests {
             names.sort();
             names
         }
-    }
-
-    /// A link to a folder. Windows makes junctions for everyone, unlike
-    /// symbolic links.
-    fn link_folder(link: &Path, target: &Path) {
-        #[cfg(unix)]
-        std::os::unix::fs::symlink(target, link).unwrap();
-        #[cfg(windows)]
-        assert!(std::process::Command::new("cmd")
-            .args(["/c", "mklink", "/J"])
-            // It takes a slash for an option.
-            .args([link, target].map(|path| std::path::absolute(path).unwrap()))
-            .output()
-            .unwrap()
-            .status
-            .success());
     }
 
     #[tokio::test]
@@ -430,6 +457,24 @@ mod tests {
             let error = rename(&LocalFs, &desk.root, "b", name).await.unwrap_err();
             assert_eq!(error.kind, FileErrorKind::Name);
         }
+    }
+
+    #[tokio::test]
+    async fn files_move_to_another_folder() {
+        let desk = Desk::new();
+        for name in ["a", "b", "to/b"] {
+            desk.write(name, name);
+        }
+        let names = ["a".to_owned(), "b".to_owned()];
+        let to = desk.path("to");
+        let moved = super::super::relocate(&LocalFs, &desk.root, &names, &to).await;
+        assert_eq!(moved.unwrap_err().kind, FileErrorKind::Exists);
+        assert_eq!(desk.names().await, ["b", "to"]);
+        let read = |name| std::fs::read(desk.dir.path().join(name)).unwrap();
+        assert_eq!(
+            (read("to/a"), read("to/b")),
+            (b"a".to_vec(), b"to/b".to_vec())
+        );
     }
 
     #[tokio::test]

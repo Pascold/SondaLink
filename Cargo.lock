@@ -4280,6 +4280,7 @@ dependencies = [
  "getrandom 0.4.4",
  "keyring",
  "serde",
+ "serde_json",
  "sys-locale",
  "tempfile",
  "thiserror 2.0.24",
