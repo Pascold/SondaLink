@@ -11,7 +11,9 @@ publish.workspace = true
 
 [dependencies]
 async-trait = "0.1.92"
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 russh = { version = "0.67.1", default-features = false, features = ["ring", "cipher-aes-ctr", "cipher-aes-gcm", "kex-dh", "kex-ecdh", "kex-mlkem", "key-ecdsa", "key-rsa", "key-encryption", "hash-sha1"] }
+russh-sftp = { version = "4.0.0", default-features = false, features = ["raw-string"] }
 sondalink-core = { version = "0.1.0", path = "../sondalink-core" }
 tokio = { version = "1.55.0", features = ["net", "rt", "sync", "time"] }
 tracing = "0.1.45"

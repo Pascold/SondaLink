@@ -3,6 +3,7 @@
 mod connection;
 mod greeting;
 mod login;
+mod sftp;
 mod shell;
 
 use async_trait::async_trait;

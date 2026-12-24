@@ -1,7 +1,6 @@
 //! Shells on a connection.
 
 use std::future::Future;
-use std::sync::PoisonError;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -88,10 +87,7 @@ impl Reader {
     }
 
     fn lost(&self) -> Option<ConnectError> {
-        self.ending
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        self.ending.borrow().clone()
     }
 }
 

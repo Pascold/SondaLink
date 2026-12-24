@@ -1,7 +1,7 @@
 //! Terminals on a server: what a protocol gives, and how their output gets
 //! to the window without flooding it.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -10,6 +10,7 @@ use tokio::sync::Notify;
 use tokio::time::Instant;
 
 use crate::connect::{ConnectError, ServerInfo};
+use crate::files::RemoteFs;
 
 /// Output is sent to the window at most this often, unless there is a lot.
 const TICK: Duration = Duration::from_millis(12);
@@ -80,11 +81,14 @@ pub struct Shell {
     pub writer: Box<dyn ShellWriter>,
 }
 
-/// A connection that is logged in and can have several shells.
+/// A connection that is logged in and can have several shells, and files
+/// beside them.
 #[async_trait]
 pub trait Link: Send + Sync {
     fn server(&self) -> &ServerInfo;
     async fn shell(&self, size: Size) -> Result<Shell, ConnectError>;
+    /// Opens the files of the server.
+    async fn files(&self) -> Result<Arc<dyn RemoteFs>, ConnectError>;
     /// Says goodbye to the server.
     async fn close(&self);
 }

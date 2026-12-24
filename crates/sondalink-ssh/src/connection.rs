@@ -12,9 +12,11 @@ use russh::Preferred;
 use sondalink_core::connect::{
     clean, ConnectError, Context, ErrorKind, Question, ServerInfo, Step,
 };
+use sondalink_core::files::RemoteFs;
 use sondalink_core::known_hosts::HostKey;
 use sondalink_core::terminal::{Link, Shell, Size};
 use tokio::net::TcpStream;
+use tokio::sync::watch;
 
 use crate::greeting::Greeted;
 
@@ -30,7 +32,7 @@ const KEEPALIVE: Duration = Duration::from_secs(30);
 const WINDOW: u32 = 512 * 1024;
 
 /// Why a connection ended; empty while it is there.
-pub(crate) type Ending = Arc<Mutex<Option<ConnectError>>>;
+pub(crate) type Ending = Arc<watch::Sender<Option<ConnectError>>>;
 
 /// What a handshake learned about the server.
 #[derive(Debug, Default)]
@@ -95,7 +97,7 @@ impl client::Handler for Client {
             }
             DisconnectReason::Error(error) => (ssh_error(&error), Err(error)),
         };
-        *self.ending.lock().unwrap_or_else(PoisonError::into_inner) = Some(error);
+        self.ending.send_replace(Some(error));
         result
     }
 }
@@ -288,6 +290,11 @@ impl Link for Connection {
 
     async fn shell(&self, size: Size) -> Result<Shell, ConnectError> {
         crate::shell::open(&self.handle, self.ending.clone(), size).await
+    }
+
+    async fn files(&self) -> Result<Arc<dyn RemoteFs>, ConnectError> {
+        let files = crate::sftp::open(&self.handle, self.ending.clone()).await?;
+        Ok(Arc::new(files))
     }
 
     async fn close(&self) {

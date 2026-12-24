@@ -12,6 +12,9 @@ use std::time::Duration;
 use common::{key, Desk};
 use russh::keys::ssh_key::LineEnding;
 use sondalink_core::connect::{ErrorKind, Question};
+use sondalink_core::files::name::escape;
+use sondalink_core::files::tree::{self, Job};
+use sondalink_core::files::{create, open, rename, FileErrorKind, Kind, New};
 use sondalink_core::session::{Auth, Session};
 use sondalink_core::terminal::{Ended, Output, ShellReader, Size};
 
@@ -156,4 +159,84 @@ async fn a_terminal() {
     };
     assert_eq!(ended, Ended::Exited { status: Some(7) });
     login.link.close().await;
+}
+
+#[tokio::test]
+#[ignore = "needs tests/docker-compose.yml"]
+async fn files() {
+    let desk = Desk::new();
+    desk.will_answer(&[], false);
+    desk.will_answer(&["pw"], false);
+    let login = desk.login(session(2201, Auth::Password)).await.unwrap();
+    let fs = login.link.files().await.unwrap();
+    let home = open(&*fs, "/", "").await.unwrap();
+    assert_eq!(home.path, "/home/me");
+
+    // A folder of its own, whatever an earlier run left.
+    let folder = "sondalink-test";
+    if home.entries.iter().any(|e| e.name == folder) {
+        let left = vec![format!("/home/me/{folder}")];
+        tree::delete(&*fs, left, &Job::default()).await;
+    }
+    create(&*fs, "/home/me", folder, &New::Folder)
+        .await
+        .unwrap();
+    let folder = format!("/home/me/{folder}");
+    let odd = escape(b"za\xbf\xf3\xb3\xe6");
+    for name in ["a", &odd] {
+        create(&*fs, &folder, name, &New::File).await.unwrap();
+    }
+    create(&*fs, &folder, "sub", &New::Folder).await.unwrap();
+    let link = |target: &str| New::Link {
+        target: target.into(),
+    };
+    for (name, target) in [("etc", "/etc"), ("up", ".."), ("nowhere", "gone")] {
+        create(&*fs, &folder, name, &link(target)).await.unwrap();
+    }
+    assert_eq!(
+        fs.read_link(&format!("{folder}/etc")).await.unwrap(),
+        "/etc"
+    );
+
+    let error = rename(&*fs, &folder, "a", "sub").await.unwrap_err();
+    assert_eq!(error.kind, FileErrorKind::Exists);
+    let odder = format!("{odd}.txt");
+    rename(&*fs, &folder, &odd, &odder).await.unwrap();
+    fs.set_mode(&format!("{folder}/a"), 0o4750).await.unwrap();
+
+    let mut entries = open(&*fs, &folder, ".").await.unwrap().entries;
+    entries.sort_by(|a, b| a.name.cmp(&b.name));
+    let seen: Vec<_> = entries
+        .iter()
+        .map(|e| (&*e.name, e.meta.kind, e.to_folder))
+        .collect();
+    let expected = [
+        ("a", Kind::File, false),
+        ("etc", Kind::Link, true),
+        ("nowhere", Kind::Link, false),
+        ("sub", Kind::Folder, false),
+        ("up", Kind::Link, true),
+        (&*odder, Kind::File, false),
+    ];
+    assert_eq!(seen, expected);
+    assert_eq!(entries[0].meta.mode, Some(0o4750));
+
+    for (path, kind) in [
+        ("/root", FileErrorKind::Denied),
+        ("/etc/passwd", FileErrorKind::NotAFolder),
+        ("/gone", FileErrorKind::NotFound),
+    ] {
+        let error = open(&*fs, "/", path).await.unwrap_err();
+        assert_eq!(error.kind, kind, "{path}: {error}");
+    }
+    let error = fs.remove_folder(&folder).await.unwrap_err();
+    assert_eq!(error.kind, FileErrorKind::NotEmpty);
+
+    let job = Job::default();
+    tree::delete(&*fs, vec![folder], &job).await;
+    let report = job.report();
+    assert_eq!(report.failures, []);
+    assert_eq!((report.done.files, report.done.folders), (5, 2));
+    // What the links led to is still there.
+    assert!(open(&*fs, "/etc", ".").await.unwrap().entries.len() > 5);
 }

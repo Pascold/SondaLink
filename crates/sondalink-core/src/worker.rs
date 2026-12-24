@@ -15,6 +15,7 @@ use tokio::task::AbortHandle;
 use crate::connect::{
     Answer, ConnectError, Connector, Context, ErrorKind, Login, Question, ServerInfo, Step, User,
 };
+use crate::files::RemoteFs;
 use crate::secrets::{Secret, SecretStore};
 use crate::session::Session;
 use crate::terminal::{pump, Ended, Flow, Input, Link, Shell, Size};
@@ -35,7 +36,7 @@ pub enum Event {
         id: u64,
         question: Question,
     },
-    /// It worked or not: a test is over, a terminal is open.
+    /// It worked or not: a test is over, a terminal is open, or files are.
     Connected {
         request: RequestId,
         /// The session it was for.
@@ -44,7 +45,7 @@ pub enum Event {
         /// A password of the session was saved.
         remembered: bool,
     },
-    /// An open terminal ended by itself.
+    /// An open terminal ended by itself, or files lost their connection.
     Closed {
         request: RequestId,
         ended: Ended,
@@ -66,7 +67,7 @@ pub struct Target {
 /// Takes the output of a terminal to the window.
 pub type OutputSink = Box<dyn Fn(Vec<u8>) + Send + Sync>;
 
-/// A connection in use; the last terminal on it closes it.
+/// A connection in use; the last terminal or files on it close it.
 struct SharedLink {
     link: Arc<dyn Link>,
     runtime: tokio::runtime::Handle,
@@ -86,11 +87,28 @@ struct Terminal {
     flow: Arc<Flow>,
 }
 
+/// Open files of a server.
+struct Files {
+    link: Arc<SharedLink>,
+    fs: Arc<dyn RemoteFs>,
+}
+
 #[derive(Default)]
 struct State {
     running: HashMap<RequestId, AbortHandle>,
     terminals: HashMap<RequestId, Terminal>,
+    files: HashMap<RequestId, Files>,
     questions: HashMap<u64, (RequestId, oneshot::Sender<Option<Answer>>)>,
+}
+
+impl State {
+    /// The connection that `request` uses.
+    fn link(&self, request: RequestId) -> Option<Arc<SharedLink>> {
+        let terminal = self.terminals.get(&request).map(|t| &t.link);
+        terminal
+            .or_else(|| self.files.get(&request).map(|f| &f.link))
+            .cloned()
+    }
 }
 
 struct Shared {
@@ -113,6 +131,7 @@ impl Shared {
         let mut state = self.state();
         state.questions.retain(|_, (of, _)| *of != request);
         state.terminals.remove(&request);
+        state.files.remove(&request);
         state.running.remove(&request)
     }
 }
@@ -156,6 +175,59 @@ impl Shared {
             result,
             remembered,
         });
+    }
+
+    /// Logs in to a server whose connection others may use too.
+    async fn shared_login(
+        self: &Arc<Self>,
+        request: RequestId,
+        target: Target,
+        runtime: tokio::runtime::Handle,
+    ) -> Result<(Arc<SharedLink>, bool), ConnectError> {
+        let login = self.login(request, target).await?;
+        let link = Arc::new(SharedLink {
+            link: login.link.into(),
+            runtime,
+        });
+        Ok((link, login.remembered))
+    }
+
+    /// Keeps files open until their connection is lost.
+    async fn files(
+        &self,
+        request: RequestId,
+        session: String,
+        login: Result<(Arc<SharedLink>, bool), ConnectError>,
+    ) {
+        let opened = match login {
+            Ok((link, remembered)) => link.link.files().await.map(|fs| (link, fs, remembered)),
+            Err(error) => Err(error),
+        };
+        let (link, fs, remembered) = match opened {
+            Ok(opened) => opened,
+            Err(error) => {
+                if self.end(request).is_some() {
+                    self.tell(request, session, Err(error));
+                }
+                return;
+            }
+        };
+        let server = link.link.server().clone();
+        {
+            let mut state = self.state();
+            if !state.running.contains_key(&request) {
+                return;
+            }
+            let fs = fs.clone();
+            state.files.insert(request, Files { link, fs });
+        }
+        self.tell(request, session, Ok((server, remembered)));
+        let error = fs.closed().await;
+        tracing::warn!("files: {error}");
+        if self.end(request).is_some() {
+            let ended = Ended::Lost { error };
+            (self.listener)(Event::Closed { request, ended });
+        }
     }
 
     /// Runs an opened terminal until it ends.
@@ -220,6 +292,11 @@ impl Shared {
             (self.listener)(Event::Closed { request, ended });
         }
     }
+}
+
+/// The connection `beside` had, or an error if it is gone.
+fn still_there(link: Option<Arc<SharedLink>>) -> Result<Arc<SharedLink>, ConnectError> {
+    link.ok_or_else(|| ConnectError::new(ErrorKind::Closed, ""))
 }
 
 /// The user on the other side of the events.
@@ -308,19 +385,40 @@ impl Worker {
     pub fn open(&self, request: RequestId, target: Target, size: Size, output: OutputSink) {
         self.run(request, |shared, runtime| async move {
             let id = target.session.id.clone();
-            let opened = match shared.login(request, target).await {
-                Ok(login) => {
-                    let link = Arc::new(SharedLink {
-                        link: login.link.into(),
-                        runtime,
-                    });
+            let opened = match shared.shared_login(request, target, runtime).await {
+                Ok((link, remembered)) => {
                     let shell = link.link.shell(size.sane()).await;
-                    shell.map(|shell| (link, shell, login.remembered))
+                    shell.map(|shell| (link, shell, remembered))
                 }
                 Err(error) => Err(error),
             };
             shared.terminal(request, id, opened, output).await;
         });
+    }
+
+    /// Connects and opens the files of the server, see [`Worker::files`].
+    /// The events are those of [`Worker::open`].
+    pub fn open_files(&self, request: RequestId, target: Target) {
+        self.run(request, |shared, runtime| async move {
+            let id = target.session.id.clone();
+            let login = shared.shared_login(request, target, runtime).await;
+            shared.files(request, id, login).await;
+        });
+    }
+
+    /// Opens files on the connection of `beside`, without a new login.
+    pub fn open_files_beside(&self, request: RequestId, beside: RequestId) {
+        let link = self.shared.state().link(beside);
+        self.run(request, |shared, _| async move {
+            let login = still_there(link).map(|link| (link, false));
+            shared.files(request, String::new(), login).await;
+        });
+    }
+
+    /// The files `request` opened, while they are there.
+    pub fn files(&self, request: RequestId) -> Option<Arc<dyn RemoteFs>> {
+        let state = self.shared.state();
+        state.files.get(&request).map(|files| files.fs.clone())
     }
 
     /// Opens another terminal on the connection of `beside`, without a new
@@ -332,19 +430,14 @@ impl Worker {
         size: Size,
         output: OutputSink,
     ) {
-        let link = self
-            .shared
-            .state()
-            .terminals
-            .get(&beside)
-            .map(|t| t.link.clone());
+        let link = self.shared.state().link(beside);
         self.run(request, |shared, _| async move {
-            let opened = match link {
-                Some(link) => {
+            let opened = match still_there(link) {
+                Ok(link) => {
                     let shell = link.link.shell(size.sane()).await;
                     shell.map(|shell| (link, shell, false))
                 }
-                None => Err(ConnectError::new(ErrorKind::Closed, "")),
+                Err(error) => Err(error),
             };
             shared
                 .terminal(request, String::new(), opened, output)
@@ -400,8 +493,8 @@ impl Worker {
         }
     }
 
-    /// Gives up a connection or closes a terminal. Nothing more is told
-    /// about it.
+    /// Gives up a connection, or closes a terminal or files. Nothing more
+    /// is told about it.
     pub fn cancel(&self, request: RequestId) {
         if let Some(task) = self.shared.end(request) {
             task.abort();
@@ -424,6 +517,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+    use crate::files::local::LocalFs;
     use crate::known_hosts::HostKey;
     use crate::secrets::MemoryStore;
     use crate::terminal::{Output, ShellReader, ShellWriter};
@@ -455,6 +549,10 @@ mod tests {
                 reader: Box::new(Echo(receiver)),
                 writer: Box::new(Keys(sender)),
             })
+        }
+
+        async fn files(&self) -> Result<Arc<dyn RemoteFs>, ConnectError> {
+            Ok(Arc::new(LocalFs))
         }
 
         async fn close(&self) {
@@ -652,6 +750,11 @@ mod tests {
         worker.input(2, Input::Resize(size));
         assert_eq!(first.recv_timeout(SOON).unwrap(), b"one");
         assert_eq!(second.recv_timeout(SOON).unwrap(), b"80x24");
+        // Files take part too.
+        worker.open_files_beside(3, 2);
+        connected(&events);
+        assert!(worker.files(3).is_some());
+        assert!(worker.files(2).is_none());
         assert_eq!(worker.open_terminals(), 2);
 
         // One is closed by the user, silently; the other goes on.
@@ -664,6 +767,10 @@ mod tests {
         let event = events.recv_timeout(SOON).unwrap();
         assert_eq!(event, Event::Closed { request: 2, ended });
         assert_eq!(worker.open_terminals(), 0);
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(closed.load(Ordering::SeqCst), 0);
+        worker.cancel(3);
+        assert!(worker.files(3).is_none());
         let until = std::time::Instant::now() + SOON;
         while closed.load(Ordering::SeqCst) == 0 && std::time::Instant::now() < until {
             std::thread::sleep(Duration::from_millis(5));

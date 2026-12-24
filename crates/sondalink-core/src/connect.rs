@@ -130,6 +130,8 @@ pub enum ErrorKind {
     PasswordStore,
     /// The login worked, but the server gives no shell.
     NoShell,
+    /// The login worked, but the server gives no files.
+    NoFiles,
     Other,
 }
 
@@ -157,6 +159,7 @@ impl ErrorKind {
             Self::AgentEmpty => "connect.error_agent_empty",
             Self::PasswordStore => "connect.error_password_store",
             Self::NoShell => "connect.error_no_shell",
+            Self::NoFiles => "connect.error_no_files",
             Self::Other => "connect.error_other",
         }
     }

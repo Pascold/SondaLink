@@ -6,6 +6,7 @@ UsePAM yes
 AuthorizedKeysFile /etc/ssh/authorized_keys
 PasswordAuthentication yes
 KbdInteractiveAuthentication yes
+Subsystem sftp internal-sftp
 
 # The password only as a question.
 Match LocalPort 2202
