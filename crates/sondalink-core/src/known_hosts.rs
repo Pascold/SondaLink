@@ -14,10 +14,10 @@ const FILE_HEADER: &str = "\
 
 ";
 
-/// The key an SSH server shows.
+/// The key an SSH server shows, or the certificate of an FTP server.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HostKey {
-    /// Such as `ssh-ed25519`.
+    /// Such as `ssh-ed25519`, or `X.509` for a certificate.
     pub algorithm: String,
     /// `SHA256:…`, as `ssh-keygen -l` shows it.
     pub fingerprint: String,

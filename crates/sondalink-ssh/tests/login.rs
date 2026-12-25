@@ -198,7 +198,7 @@ async fn an_unknown_server_is_trusted_only_by_the_user() {
     desk.will_answer(&[], false);
     desk.will_answer(&["pw"], false);
     let tested = desk.test(session(port, Auth::Password)).await.unwrap();
-    assert_eq!(tested.server.host_key, host_key(1));
+    assert_eq!(tested.server.host_key, Some(host_key(1)));
     assert!(tested.server.software.contains("russh"), "{tested:?}");
     assert!(!tested.remembered);
 

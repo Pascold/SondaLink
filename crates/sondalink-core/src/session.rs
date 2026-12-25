@@ -6,6 +6,58 @@ use crate::files::name;
 use crate::secrets::Secret;
 
 pub const SSH_PORT: u16 = 22;
+const FTP_PORT: u16 = 21;
+const IMPLICIT_FTPS_PORT: u16 = 990;
+
+/// Who logs in to a public FTP server.
+const ANONYMOUS: &str = "anonymous";
+
+/// How SondaLink talks to a server.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Protocol {
+    /// Terminals, and files over SFTP.
+    #[default]
+    Ssh,
+    /// FTP that starts to encrypt before the login (`AUTH TLS`).
+    Ftps,
+    /// FTP that encrypts from the first byte, on a port of its own.
+    FtpsImplicit,
+    /// FTP without encryption: everyone on the way can read the password.
+    Ftp,
+}
+
+impl Protocol {
+    fn is_ssh(&self) -> bool {
+        *self == Self::Ssh
+    }
+
+    pub fn usual_port(self) -> u16 {
+        match self {
+            Self::Ssh => SSH_PORT,
+            Self::Ftps | Self::Ftp => FTP_PORT,
+            Self::FtpsImplicit => IMPLICIT_FTPS_PORT,
+        }
+    }
+}
+
+/// The letters of file names on an old FTP server.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Charset {
+    #[default]
+    Utf8,
+    #[serde(rename = "windows-1250")]
+    Windows1250,
+    #[serde(rename = "iso-8859-2")]
+    Iso88592,
+}
+
+impl Charset {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
 
 /// How the server is logged in to.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,6 +91,8 @@ pub struct Session {
     /// The folder of the side panel it is listed in, empty for none.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub folder: String,
+    #[serde(skip_serializing_if = "Protocol::is_ssh")]
+    pub protocol: Protocol,
     pub host: String,
     pub port: u16,
     pub user: String,
@@ -48,6 +102,9 @@ pub struct Session {
     pub key_file: String,
     /// Keep the password or passphrase in the system password store.
     pub save_password: bool,
+    /// Only for FTP; SFTP has no such trouble.
+    #[serde(skip_serializing_if = "Charset::is_default")]
+    pub charset: Charset,
     /// Folders of the server the user comes back to.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub bookmarks: Vec<String>,
@@ -59,12 +116,14 @@ impl Default for Session {
             id: String::new(),
             name: String::new(),
             folder: String::new(),
+            protocol: Protocol::default(),
             host: String::new(),
             port: SSH_PORT,
             user: String::new(),
             auth: Auth::default(),
             key_file: String::new(),
             save_password: false,
+            charset: Charset::default(),
             bookmarks: Vec::new(),
         }
     }
@@ -124,7 +183,7 @@ pub enum Problem {
     Port,
     User,
     KeyFile,
-    /// Not an address of an SSH server.
+    /// Not an address of a server.
     Address,
 }
 
@@ -174,16 +233,27 @@ impl Session {
     /// name if none was given. Fails with every wrong field.
     pub fn checked(&self, port: &str) -> Result<Session, Vec<Problem>> {
         let mut problems = Vec::new();
+        let is_ssh = self.protocol.is_ssh();
+        // FTP knows nothing but passwords.
+        let auth = match is_ssh {
+            true => self.auth,
+            false => Auth::Password,
+        };
         let mut session = Session {
             id: self.id.clone(),
             name: self.name.trim().to_owned(),
             folder: self.folder.trim().to_owned(),
+            protocol: self.protocol,
             host: clean_host(&self.host).to_owned(),
             port: SSH_PORT,
             user: self.user.trim().to_owned(),
-            auth: self.auth,
+            auth,
             key_file: String::new(),
-            save_password: self.save_password && self.auth.has_secret(),
+            save_password: self.save_password && auth.has_secret(),
+            charset: match is_ssh {
+                true => Charset::default(),
+                false => self.charset,
+            },
             bookmarks: sane_bookmarks(self.bookmarks.clone()),
         };
         if !valid_host(&session.host) {
@@ -193,10 +263,13 @@ impl Session {
             Ok(port) if port > 0 => session.port = port,
             _ => problems.push(Problem::Port),
         }
+        if session.user.is_empty() && !is_ssh {
+            session.user = ANONYMOUS.into();
+        }
         if session.user.is_empty() || has_control(&session.user) {
             problems.push(Problem::User);
         }
-        if self.auth == Auth::Key {
+        if auth == Auth::Key {
             session.key_file = self.key_file.trim().to_owned();
             if session.key_file.is_empty() || has_control(&session.key_file) {
                 problems.push(Problem::KeyFile);
@@ -213,14 +286,22 @@ impl Session {
     }
 
     /// Reads an address typed as `user@host`, `user@host:port`,
-    /// `ssh://user@host:port` or `sftp://user@host:port/folder`.
+    /// `ssh://user@host:port` or `sftp://user@host:port/folder`, also with
+    /// `ftp` and `ftps`. The last one starts to encrypt before the login,
+    /// but on port 990, where servers encrypt from the start.
     pub fn from_address(address: &str) -> Result<Address, Vec<Problem>> {
         let address = address.trim();
-        let (is_url, files, rest) = match address.split_once("://") {
-            Some((scheme, rest)) if scheme.eq_ignore_ascii_case("ssh") => (true, false, rest),
-            Some((scheme, rest)) if scheme.eq_ignore_ascii_case("sftp") => (true, true, rest),
-            Some(_) => return Err(vec![Problem::Address]),
-            None => (false, false, address),
+        let (scheme, rest) = match address.split_once("://") {
+            Some((scheme, rest)) => (scheme.to_ascii_lowercase(), rest),
+            None => (String::new(), address),
+        };
+        let is_url = !scheme.is_empty();
+        let (mut protocol, files) = match &*scheme {
+            "" | "ssh" => (Protocol::Ssh, false),
+            "sftp" => (Protocol::Ssh, true),
+            "ftp" => (Protocol::Ftp, true),
+            "ftps" => (Protocol::Ftps, true),
+            _ => return Err(vec![Problem::Address]),
         };
         let (rest, path) = match rest.find(['/', '?', '#']) {
             Some(end) if is_url => rest.split_at(end),
@@ -241,12 +322,17 @@ impl Session {
             true => String::from_utf8_lossy(&decode_percent(text)).into_owned(),
             false => text.to_owned(),
         };
+        let usual = protocol.usual_port().to_string();
         // The colons of an IPv6 address are no port.
         let (host, port) = match place.rsplit_once(':') {
             Some((host, port)) if !host.contains(':') || host.ends_with(']') => (host, port),
-            _ => (place, "22"),
+            _ => (place, &*usual),
         };
+        if protocol == Protocol::Ftps && port.parse() == Ok(IMPLICIT_FTPS_PORT) {
+            protocol = Protocol::FtpsImplicit;
+        }
         let session = Session {
+            protocol,
             host: host.to_owned(),
             user: decode(user),
             ..Session::default()
@@ -388,6 +474,53 @@ mod tests {
             assert!(read.files);
             assert_eq!((&*read.session.host, &*read.folder), ("host", folder));
         }
+    }
+
+    #[test]
+    fn addresses_can_be_of_ftp_servers() {
+        for (address, protocol, port, user) in [
+            ("ftp://host", Protocol::Ftp, 21, "anonymous"),
+            ("ftp://me@host:2121/x", Protocol::Ftp, 2121, "me"),
+            ("FTPS://me:pw@host", Protocol::Ftps, 21, "me"),
+            ("ftps://me@[::1]:990", Protocol::FtpsImplicit, 990, "me"),
+        ] {
+            let read = Session::from_address(address).unwrap();
+            let session = read.session;
+            assert!(read.files);
+            assert_eq!(
+                (session.protocol, session.port, &*session.user),
+                (protocol, port, user)
+            );
+        }
+    }
+
+    #[test]
+    fn ftp_has_its_own_rules() {
+        let ftp = Session {
+            protocol: Protocol::Ftps,
+            auth: Auth::Key,
+            user: String::new(),
+            charset: Charset::Windows1250,
+            save_password: true,
+            ..session()
+        };
+        let checked = ftp.checked("21").unwrap();
+        assert_eq!(
+            (checked.auth, &*checked.user),
+            (Auth::Password, "anonymous")
+        );
+        assert_eq!(checked.charset, Charset::Windows1250);
+        assert!(checked.save_password);
+        let text = toml::to_string(&checked).unwrap();
+        assert!(text.contains("protocol = \"ftps\""), "{text}");
+        assert!(text.contains("charset = \"windows-1250\""), "{text}");
+        assert_eq!(toml::from_str::<Session>(&text).unwrap(), checked);
+        let ssh = Session {
+            protocol: Protocol::Ssh,
+            user: "me".into(),
+            ..ftp
+        };
+        assert_eq!(ssh.checked("22").unwrap().charset, Charset::Utf8);
     }
 
     #[test]

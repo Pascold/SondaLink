@@ -20,7 +20,7 @@ use crate::connect::{ConnectError, ErrorKind};
 use crate::files::local::LocalFs;
 use crate::files::{FileError, FileErrorKind, Kind, Meta, RemoteFs};
 use crate::secrets::Secret;
-use crate::session::Session;
+use crate::session::{Protocol, Session};
 use crate::worker::{Event, RequestId, Shared, SharedLink, Target};
 
 mod copy;
@@ -261,6 +261,7 @@ fn is_transient(error: &ConnectError) -> bool {
             | ErrorKind::TimedOut
             | ErrorKind::Unreachable
             | ErrorKind::Closed
+            | ErrorKind::TooMany
     )
 }
 
@@ -454,8 +455,13 @@ impl Hub {
         let (link, remembered) = match (login, first) {
             (Ok(login), _) => login,
             // Only the user could log in once more, with a code for
-            // example. The connection that is there can carry more.
-            (Err(error), Some(first)) if error.kind == ErrorKind::Cancelled => (first, false),
+            // example. An SSH connection that is there can carry more.
+            (Err(error), Some(first))
+                if error.kind == ErrorKind::Cancelled
+                    && first.session.protocol == Protocol::Ssh =>
+            {
+                (first, false)
+            }
             (Err(error), _) => return Err(error),
         };
         let fs = link.link.files().await?;
@@ -739,8 +745,17 @@ impl Hub {
                 engine.paused |= error.kind == FileErrorKind::NoSpace;
                 engine.queue.fail(id, error);
             }
-            None if running.stopped == Some(Stop::Remove) => engine.queue.drop_running(id),
-            None => engine.queue.put_back(id),
+            None => {
+                match running.stopped {
+                    Some(Stop::Remove) => engine.queue.drop_running(id),
+                    _ => engine.queue.put_back(id),
+                }
+                // An FTP server may still be sending the file, or hang up
+                // because nobody takes it. A new connection knows nothing
+                // of that.
+                let lanes = &mut engine.lanes;
+                lanes.retain(|lane| lane.id != running.lane || lane.fs.is_shared());
+            }
         }
         self.schedule(engine);
     }

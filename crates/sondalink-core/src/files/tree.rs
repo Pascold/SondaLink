@@ -161,7 +161,11 @@ async fn walk<F: Future<Output = ()>>(
                 if job.stopped() {
                     return folders;
                 }
-                let entries = match fs.list(&folder).await {
+                let listed = match fs.check_folder(&folder).await {
+                    Ok(()) => fs.list(&folder).await,
+                    Err(error) => Err(error),
+                };
+                let entries = match listed {
                     Ok(entries) => entries,
                     Err(error) => {
                         job.failed(&folder, error);

@@ -127,6 +127,7 @@ impl From<SessionView> for Session {
             key_file: view.key_file,
             save_password: view.save_password,
             bookmarks: view.bookmarks,
+            ..Session::default()
         }
     }
 }

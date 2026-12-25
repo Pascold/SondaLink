@@ -25,10 +25,23 @@ pub enum Question {
         port: u16,
         key: HostKey,
     },
+    /// A certificate that does not prove that it is this server.
+    Certificate {
+        host: String,
+        port: u16,
+        key: HostKey,
+        /// The text that says what is wrong with it.
+        reason: &'static str,
+        detail: String,
+        /// The user trusted another one before.
+        changed: bool,
+    },
     #[serde(rename_all = "camelCase")]
     Password {
         user: String,
         host: String,
+        /// Nothing hides the password on its way to the server.
+        plain: bool,
         /// The one before was refused.
         again: bool,
         can_remember: bool,
@@ -63,7 +76,8 @@ pub struct Prompt {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Answer {
-    /// One for each field; none for a host key, which is trusted then.
+    /// One for each field; none for a host key or a certificate, which is
+    /// trusted then.
     #[serde(default)]
     pub values: Vec<Secret>,
     /// Save the password or passphrase if it is the right one.
@@ -98,6 +112,16 @@ pub enum ErrorKind {
     Unreachable,
     /// Something else than an SSH server answers.
     NotSsh,
+    /// Something else than an FTP server answers.
+    NotFtp,
+    /// The FTP server does not encrypt.
+    NoTls,
+    /// The FTP server lets nobody in without encryption.
+    NeedsTls,
+    /// The encryption could not be agreed on.
+    Tls,
+    /// The server takes no more connections now.
+    TooMany,
     NoCommonAlgorithm,
     /// The server closed the connection.
     Closed,
@@ -145,6 +169,11 @@ impl ErrorKind {
             Self::TimedOut => "connect.error_timed_out",
             Self::Unreachable => "connect.error_unreachable",
             Self::NotSsh => "connect.error_not_ssh",
+            Self::NotFtp => "connect.error_not_ftp",
+            Self::NoTls => "connect.error_no_tls",
+            Self::NeedsTls => "connect.error_needs_tls",
+            Self::Tls => "connect.error_tls",
+            Self::TooMany => "connect.error_too_many",
             Self::NoCommonAlgorithm => "connect.error_no_common_algorithm",
             Self::Closed => "connect.error_closed",
             Self::HostKeyChanged { .. } => "connect.error_host_key_changed",
@@ -237,7 +266,9 @@ impl Serialize for ConnectError {
 pub struct ServerInfo {
     /// The name the server gives its software, such as `OpenSSH_9.9`.
     pub software: String,
-    pub host_key: HostKey,
+    /// The key or certificate that proved who it is; none without
+    /// encryption.
+    pub host_key: Option<HostKey>,
 }
 
 /// How far a connection got.
@@ -401,6 +432,11 @@ mod tests {
             ErrorKind::TimedOut,
             ErrorKind::Unreachable,
             ErrorKind::NotSsh,
+            ErrorKind::NotFtp,
+            ErrorKind::NoTls,
+            ErrorKind::NeedsTls,
+            ErrorKind::Tls,
+            ErrorKind::TooMany,
             ErrorKind::NoCommonAlgorithm,
             ErrorKind::Closed,
             ErrorKind::HostKeyChanged {

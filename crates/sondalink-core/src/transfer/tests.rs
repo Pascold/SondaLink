@@ -10,7 +10,6 @@ use async_trait::async_trait;
 use super::*;
 use crate::connect::{Answer, Connector, Context, Login, Question, ServerInfo};
 use crate::files::{Capabilities, Entry, FileReader, FileWriter, Start};
-use crate::known_hosts::HostKey;
 use crate::secrets::MemoryStore;
 use crate::terminal::{Link, Shell, Size};
 use crate::worker::Worker;
@@ -179,6 +178,7 @@ impl Connector for FakeProtocol {
                 let question = Question::Password {
                     user: String::new(),
                     host: String::new(),
+                    plain: false,
                     again: false,
                     can_remember: false,
                     remember: false,
@@ -195,10 +195,7 @@ impl Connector for FakeProtocol {
         self.0.logins.fetch_add(1, Ordering::SeqCst);
         let server = ServerInfo {
             software: "fake".into(),
-            host_key: HostKey {
-                algorithm: "a".into(),
-                fingerprint: "b".into(),
-            },
+            host_key: None,
         };
         Ok(Login {
             link: Box::new(FakeLink(server, self.0.clone())),

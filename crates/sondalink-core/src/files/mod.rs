@@ -15,6 +15,8 @@ use crate::connect::{clean, ConnectError};
 /// Links of one folder that are looked behind, and how many at once.
 const MOST_LINKS: usize = 2000;
 const LINKS_AT_ONCE: usize = 32;
+/// The same where one question waits for another.
+const MOST_LINKS_SLOWLY: usize = 50;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -105,6 +107,10 @@ pub enum FileErrorKind {
     FolderLink,
     /// Neither a file nor a folder.
     Special,
+    /// The server gave no better reason.
+    Refused,
+    /// The connection for the content of files does not come about.
+    NoData,
     /// The connection is gone.
     Closed,
     Other,
@@ -129,6 +135,8 @@ impl FileErrorKind {
             Self::NotTheSame => "files.error_not_the_same",
             Self::FolderLink => "files.error_folder_link",
             Self::Special => "files.error_special",
+            Self::Refused => "files.error_refused",
+            Self::NoData => "files.error_no_data",
             Self::Closed => "files.error_closed",
             Self::Other => "files.error_other",
         }
@@ -243,6 +251,17 @@ pub trait RemoteFs: Send + Sync {
     /// each other.
     fn is_shared(&self) -> bool {
         false
+    }
+
+    /// The dates in a list are as exact as those of a single file.
+    fn lists_exactly(&self) -> bool {
+        true
+    }
+
+    /// Fails if `folder`, which a list called a folder, is a link to one.
+    /// For servers whose lists do not tell the difference.
+    async fn check_folder(&self, _folder: &str) -> Result<(), FileError> {
+        Ok(())
     }
 
     /// Opens a file to read it from a position on. `size` is what it is
@@ -377,7 +396,10 @@ pub async fn open(fs: &dyn RemoteFs, folder: &str, typed: &str) -> Result<Listin
         .enumerate()
         .filter(|(_, entry)| entry.meta.kind == Kind::Link)
         .filter_map(|(index, entry)| Some((index, fs.join(&path, &entry.name).ok()?)))
-        .take(MOST_LINKS)
+        .take(match fs.is_shared() {
+            true => MOST_LINKS,
+            false => MOST_LINKS_SLOWLY,
+        })
         .collect();
     let behind: Vec<usize> = stream::iter(links)
         .map(|(index, link)| async move {
@@ -525,6 +547,8 @@ mod tests {
             NotTheSame,
             FolderLink,
             Special,
+            Refused,
+            NoData,
             Closed,
             Other,
         ] {

@@ -638,7 +638,6 @@ mod tests {
 
     use super::*;
     use crate::files::local::LocalFs;
-    use crate::known_hosts::HostKey;
     use crate::secrets::MemoryStore;
     use crate::terminal::{Output, ShellReader, ShellWriter};
 
@@ -711,6 +710,7 @@ mod tests {
                 .ask(Question::Password {
                     user: context.session.user.clone(),
                     host: context.session.host.clone(),
+                    plain: false,
                     again: false,
                     can_remember: context.can_remember,
                     remember: false,
@@ -722,10 +722,7 @@ mod tests {
                 link: Box::new(FakeLink {
                     server: ServerInfo {
                         software: "fake".into(),
-                        host_key: HostKey {
-                            algorithm: "a".into(),
-                            fingerprint: "b".into(),
-                        },
+                        host_key: None,
                     },
                     closed: self.closed.clone(),
                 }),

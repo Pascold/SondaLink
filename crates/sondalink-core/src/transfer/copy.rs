@@ -10,7 +10,9 @@ use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
 use super::queue::{Decision, Direction};
-use crate::files::{name, FileError, FileErrorKind, FileWriter, Kind, Meta, RemoteFs, Start};
+use crate::files::{
+    name, Entry, FileError, FileErrorKind, FileWriter, Kind, Meta, RemoteFs, Start,
+};
 
 /// The end of a file that is compared before the rest is added to it.
 const TAIL: u64 = 64 * 1024;
@@ -185,6 +187,7 @@ fn same_source(started: &Started, source: &Meta) -> bool {
 }
 
 /// How a file is written.
+#[derive(Clone)]
 struct Plan {
     /// The name it has in the end.
     path: String,
@@ -217,7 +220,8 @@ impl Work<'_> {
     pub async fn copy(self) -> Result<Outcome, FileError> {
         // The list may be old, but the file is looked at again in the end.
         let fresh = self.started.is_none() && !self.again && self.decision.is_none();
-        let source = match self.known.filter(|known| fresh && known.kind == Kind::File) {
+        let exact = fresh && self.from.lists_exactly();
+        let source = match self.known.filter(|known| exact && known.kind == Kind::File) {
             Some(known) => known,
             None => self.from.stat_target(&self.source).await?,
         };
@@ -252,7 +256,18 @@ impl Work<'_> {
         }
         let found = look_through(&self, &path).await?;
         if let Some(plan) = self.go_on(&source, &path, found).await? {
-            return self.run(source, plan, None).await;
+            let whole = Plan {
+                start: Start::Over,
+                ..plan.clone()
+            };
+            let continued = matches!(plan.start, Start::At(_));
+            return match self.over(source, plan).await {
+                // Some FTP servers only take or give whole files.
+                Err(error) if continued && error.kind == FileErrorKind::Unsupported => {
+                    self.over(source, whole).await
+                }
+                result => result,
+            };
         }
         let mut plan = Plan {
             target: path.clone(),
@@ -312,7 +327,41 @@ impl Work<'_> {
         }
         plan.replace = true;
         plan.start = Start::Over;
-        self.run(source, plan, None).await
+        self.over(source, plan).await
+    }
+
+    /// Writes over a file. Some FTP servers, ProFTPD among them, keep the
+    /// rest of a longer one. Such a file is removed and sent again.
+    async fn over(&self, source: Meta, plan: Plan) -> Result<Outcome, FileError> {
+        let again = Plan {
+            start: Start::New,
+            ..plan.clone()
+        };
+        let whole = plan.start == Start::Over && self.direction == Direction::Upload;
+        let error = match self.run(source, plan, None).await {
+            Err(error) if whole && error.kind == FileErrorKind::Incomplete => error,
+            result => return result,
+        };
+        let path = again.target.clone();
+        if self.to.stat(&path).await?.size <= source.size {
+            return Err(error);
+        }
+        let (folder, name) = path.rsplit_once('/').unwrap_or(("", &path));
+        let folder = if folder.is_empty() { "/" } else { folder };
+        let entries = self.to.list(folder).await?;
+        // A link would be gone for good.
+        let is_old = |entry: &&Entry| entry.name == name && entry.meta.kind == Kind::File;
+        let Some(old) = entries.iter().find(is_old) else {
+            return Err(error);
+        };
+        self.to.remove_file(&path).await?;
+        let outcome = self.run(source, again, None).await?;
+        if let Some(mode) = old.meta.mode {
+            if let Err(error) = self.to.set_mode(&path, mode).await {
+                tracing::debug!("the permissions are new: {error}");
+            }
+        }
+        Ok(outcome)
     }
 
     /// Where a file that was started before goes on, if it can.
@@ -557,6 +606,9 @@ pub async fn look_into(
     name: &str,
     top: bool,
 ) -> Result<(String, Vec<Found>), FileError> {
+    if !top {
+        from.check_folder(source).await?;
+    }
     let entries = from.list(source).await?;
     let target = to.join(folder, &target_name(to, name)?)?;
     if let Err(error) = to.create_folder(&target).await {

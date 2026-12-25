@@ -189,6 +189,7 @@ impl Login<'_> {
             .ask(Question::Password {
                 user: self.user(),
                 host: self.context.session.host.clone(),
+                plain: false,
                 again,
                 can_remember: self.can_remember(),
                 remember: self.can_remember() && self.context.session.save_password,

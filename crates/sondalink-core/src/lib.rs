@@ -10,6 +10,7 @@ pub mod known_hosts;
 pub mod log;
 pub mod paths;
 pub mod private;
+pub mod reach;
 pub mod secrets;
 pub mod session;
 pub mod terminal;
