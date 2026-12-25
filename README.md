@@ -25,7 +25,7 @@ window uses the web view the system already has.
 
 > **SondaLink is in early development.** There is no release yet. It
 > saves servers, opens SSH terminals, and manages and transfers files over
-> SFTP. The features below are the plan for version 0.1.0; the
+> SFTP, FTPS and FTP. The features below are the plan for version 0.1.0; the
 > [Roadmap](#roadmap) shows which parts are done.
 
 ## Features
@@ -54,8 +54,8 @@ Planned for version 0.1.0:
 |---|---|
 | SSH (terminal, tunnels) | The terminal works, tunnels are planned for 0.1.0 |
 | SFTP | Works |
-| FTPS (explicit and implicit TLS) | Planned for 0.1.0 |
-| FTP | Planned for 0.1.0, with a warning: the password is not encrypted |
+| FTPS (explicit and implicit TLS) | Works |
+| FTP | Works, with a warning: the password is not encrypted |
 
 ## Requirements
 
@@ -105,11 +105,17 @@ It opens where it was closed. This section grows with the
 
 - **Sessions** are the saved servers in the side panel, in folders and with
   search. *File → New session* adds one. A double click or `Enter` opens a
-  terminal, `Shift+Enter` the files, `F2` edits, `Delete` deletes; the rest
+  terminal, or the files of an FTP server, `Shift+Enter` the files, `F2` edits, `Delete` deletes; the rest
   is in the menu of the right mouse button.
 - **Quick connection** on the start tab opens a terminal on `user@server`,
   `user@server:port` or `ssh://user@server` without saving it, and the files
-  for `sftp://user@server/folder`.
+  for `sftp://user@server/folder`, `ftps://` (`ftps://user@server:990` for
+  implicit TLS) and `ftp://`. A password in the address is used once and not
+  kept.
+- **FTP** servers open in a tab with two panels and use the same queue. *FTP
+  with TLS (explicit)* is the usual choice; SondaLink never falls back to an
+  unencrypted connection by itself. If names look wrong on an old server,
+  choose its encoding in the session: Windows-1250 or ISO-8859-2.
 - **Terminals** open in tabs. *Terminal → Split* puts a second one beside the
   first, on the same connection, so you log in only once. When the
   connection is lost the screen stays, and `Enter` connects again.
@@ -158,6 +164,10 @@ It opens where it was closed. This section grows with the
 - **Host keys**: the first connection shows the fingerprint of the server's
   key and asks if you trust it. If the key changes, SondaLink refuses to
   connect and shows both fingerprints.
+- **Certificates** of FTPS servers are checked like those of web pages. If one
+  does not pass, SondaLink says why, shows its fingerprint, and can trust just
+  that certificate for that server. It asks again when the certificate
+  changes.
 - **Export and import** (*File* menu): the settings and sessions in one file,
   without passwords. An import adds its sessions to the ones you have.
 - **Settings** (*File → Settings*): the language, the theme (light, dark or
@@ -197,7 +207,7 @@ On macOS it is `Cmd` instead of `Ctrl`.
 |---|---|
 | `config.toml` | Settings, sessions and bookmarks, without passwords |
 | `config.toml.bak` | A copy of settings that could not be read |
-| `known_hosts.toml` | The servers you trust, with the fingerprints of their keys |
+| `known_hosts.toml` | The servers you trust, with the fingerprints of their keys and certificates |
 | `queue.json` | Transfers that are not complete: names, folders and servers, without passwords |
 | `queue.lock` | Empty; keeps a second SondaLink from using the same queue |
 | `queue.broken.json` | A queue that could not be read |
@@ -250,6 +260,11 @@ every connection.
 replaced, for example by a new installation. Only then choose *Forget the
 old key*.
 
+**The server does not encrypt FTP** — ask its owner for FTPS or SFTP; many
+hosts have one of them under another port or address. *FTP without
+encryption* in the session is the last resort: everyone on the way can read
+the password and the files.
+
 **tmux or vim does not copy to my clipboard** — that is off by default,
 because any program on the server could do it. Allow it in *Settings →
 Terminal*.
@@ -280,7 +295,7 @@ The workspace has these crates:
 ## Development
 
 The tests need no server: `npm run build`, then `cargo test --workspace`.
-More of them run against a real OpenSSH in a container.
+More of them run against real SSH and FTP servers in containers.
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Roadmap
@@ -291,7 +306,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 - [x] Terminal
 - [x] SFTP files in two panels and next to the terminal
 - [x] Transfer engine and queue
-- [ ] FTP and FTPS
+- [x] FTP and FTPS
 - [ ] Editing files on the server, tunnels, jump host, folder comparison
 - [ ] Import from FileZilla, PuTTY, OpenSSH and MobaXterm
 - [ ] First release `v0.1.0`

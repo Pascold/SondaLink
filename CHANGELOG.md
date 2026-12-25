@@ -53,6 +53,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   complete, and sizes are compared at the end.
 - A question when a file exists already, with an answer for one file or for
   all, while the other files go on.
+- FTP and FTPS, with explicit or implicit TLS, in the same panels and the
+  same queue. SondaLink never gives up encryption by itself, and warns before
+  a password goes over plain FTP. The encoding of file names can be chosen
+  for old servers.
+- A certificate that does not pass is shown with the reason and its
+  fingerprint, and can be trusted for that one server. It asks again when the
+  certificate changes.
+- Quick connection to `ftps://` and `ftp://` addresses.
 - Moving files into another folder by dragging them onto it.
 - File names that are not valid UTF-8 stay as they are on the server.
   Characters that could disguise a name are shown as a sign.

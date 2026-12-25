@@ -25,7 +25,7 @@ korzysta z web view, który system już ma.
 
 > **SondaLink jest na wczesnym etapie prac.** Nie ma jeszcze wydania,
 > a program zapisuje serwery, otwiera terminale SSH oraz zarządza plikami
-> i przesyła je przez SFTP. Funkcje poniżej to plan wersji 0.1.0;
+> i przesyła je przez SFTP, FTPS i FTP. Funkcje poniżej to plan wersji 0.1.0;
 > [Plany](#plany) pokazują, co jest gotowe.
 
 ## Funkcje
@@ -55,8 +55,8 @@ Planowane w wersji 0.1.0:
 |---|---|
 | SSH (terminal, tunele) | Działa terminal, tunele planowane w 0.1.0 |
 | SFTP | Działa |
-| FTPS (jawny i niejawny TLS) | Planowany w 0.1.0 |
-| FTP | Planowany w 0.1.0, z ostrzeżeniem: hasło nie jest szyfrowane |
+| FTPS (jawny i niejawny TLS) | Działa |
+| FTP | Działa, z ostrzeżeniem: hasło nie jest szyfrowane |
 
 ## Wymagania
 
@@ -106,12 +106,18 @@ gdzie zostało zamknięte. Ta sekcja będzie rosła razem z [planami](#plany).
 
 - **Sesje** to zapisane serwery w panelu bocznym, w folderach i z
   wyszukiwaniem. Nową doda *Plik → Nowa sesja*. Dwuklik albo `Enter`
-  otwiera terminal, `Shift+Enter` pliki, `F2` edytuje, `Delete` usuwa;
+  otwiera terminal, a dla serwera FTP pliki, `Shift+Enter` pliki, `F2` edytuje, `Delete` usuwa;
   reszta jest w menu prawego przycisku.
 - **Szybkie połączenie** na karcie startowej otwiera terminal na
   `użytkownik@serwer`, `użytkownik@serwer:port` albo
   `ssh://użytkownik@serwer` bez zapisywania sesji, a dla
-  `sftp://użytkownik@serwer/folder` same pliki.
+  `sftp://użytkownik@serwer/folder`, `ftps://` (`ftps://użytkownik@serwer:990`
+  to niejawny TLS) i `ftp://` same pliki. Hasło z adresu jest użyte raz i
+  nigdzie nie zostaje.
+- **Serwery FTP** otwierają się w karcie z dwoma panelami i korzystają z tej
+  samej kolejki. Zwykły wybór to *FTP z TLS (jawny)*; SondaLink nigdy sam nie
+  przechodzi na połączenie bez szyfrowania. Gdy na starym serwerze nazwy
+  wyglądają źle, wybierz w sesji ich kodowanie: Windows-1250 albo ISO-8859-2.
 - **Terminale** otwierają się w kartach. *Terminal → Podziel* stawia obok
   drugi, na tym samym połączeniu, więc logujesz się raz. Po zerwaniu
   połączenia ekran zostaje, a `Enter` łączy ponownie.
@@ -161,6 +167,10 @@ gdzie zostało zamknięte. Ta sekcja będzie rosła razem z [planami](#plany).
 - **Klucze serwerów**: pierwsze połączenie pokazuje odcisk klucza serwera i
   pyta, czy mu ufasz. Gdy klucz się zmieni, SondaLink odmawia połączenia i
   pokazuje oba odciski.
+- **Certyfikaty** serwerów FTPS są sprawdzane jak na stronach WWW. Gdy któryś
+  nie przejdzie, SondaLink podaje powód, pokazuje odcisk i może zaufać tylko
+  temu jednemu certyfikatowi dla tego serwera. Zmiana certyfikatu pyta
+  ponownie.
 - **Eksport i import** (menu *Plik*): ustawienia i sesje w jednym pliku, bez
   haseł. Import dodaje sesje do tych, które już są.
 - **Ustawienia** (*Plik → Ustawienia*): język, motyw (jasny, ciemny albo
@@ -201,7 +211,7 @@ Na macOS zamiast `Ctrl` jest `Cmd`.
 |---|---|
 | `config.toml` | Ustawienia, sesje i zakładki, bez haseł |
 | `config.toml.bak` | Kopia ustawień, których nie udało się odczytać |
-| `known_hosts.toml` | Serwery, którym ufasz, z odciskami kluczy |
+| `known_hosts.toml` | Serwery, którym ufasz, z odciskami kluczy i certyfikatów |
 | `queue.json` | Niezakończone przesyłanie: nazwy, foldery i serwery, bez haseł |
 | `queue.lock` | Pusty; pilnuje, żeby drugi SondaLink nie używał tej samej kolejki |
 | `queue.broken.json` | Kolejka, której nie udało się odczytać |
@@ -253,6 +263,10 @@ każdym połączeniu.
 na przykład po ponownej instalacji. Dopiero wtedy wybierz *Zapomnij stary
 klucz*.
 
+**Serwer nie szyfruje FTP** — zapytaj jego właściciela o FTPS albo SFTP;
+wiele hostingów ma je pod innym portem lub adresem. *FTP bez szyfrowania* w
+sesji to ostateczność: każdy po drodze może odczytać hasło i pliki.
+
 **tmux albo vim nie kopiuje do mojego schowka** — domyślnie jest to
 wyłączone, bo mógłby to zrobić każdy program na serwerze. Włącz to w
 *Ustawienia → Terminal*.
@@ -283,8 +297,8 @@ Workspace ma takie crate'y:
 ## Rozwój
 
 Testy nie potrzebują serwera: `npm run build`, potem
-`cargo test --workspace`. Część testów działa na prawdziwym OpenSSH w
-kontenerze. Zobacz [CONTRIBUTING.md](CONTRIBUTING.md).
+`cargo test --workspace`. Część testów działa na prawdziwych serwerach
+SSH i FTP w kontenerach. Zobacz [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Plany
 
@@ -294,7 +308,7 @@ kontenerze. Zobacz [CONTRIBUTING.md](CONTRIBUTING.md).
 - [x] Terminal
 - [x] Pliki SFTP w dwóch panelach i obok terminala
 - [x] Silnik przesyłania i kolejka
-- [ ] FTP i FTPS
+- [x] FTP i FTPS
 - [ ] Edycja plików na serwerze, tunele, host pośredni, porównywanie folderów
 - [ ] Import z FileZilli, PuTTY, OpenSSH i MobaXterm
 - [ ] Pierwsze wydanie `v0.1.0`

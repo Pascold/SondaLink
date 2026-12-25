@@ -60,10 +60,11 @@ docker compose -f tests/docker-compose.yml down
 
 Transfers are measured on a release build, a file of 2 GB or 10,000 small
 ones, in both directions. The test prints the times. Compare `back` with the
-original by checksum, and remove `/tmp/speed` in the container before the next
-run:
+original by checksum. The folder `/tmp/speed` in the container has to be there
+and empty before each run:
 
 ```sh
+docker compose -f tests/docker-compose.yml exec openssh su me -c "rm -rf /tmp/speed && mkdir /tmp/speed"
 SONDALINK_SPEED_WHAT=big cargo test --release -p sondalink-ssh --test transfers -- --ignored --nocapture
 SONDALINK_SPEED_WHAT=small cargo test --release -p sondalink-ssh --test transfers -- --ignored --nocapture
 ```
@@ -74,11 +75,27 @@ makes the line of the container 50 ms slow, and `del` instead of `add` ends
 it:
 
 ```sh
-docker compose -f tests/docker-compose.yml exec openssh \\
+docker compose -f tests/docker-compose.yml exec openssh \
   tc qdisc add dev eth0 root netem delay 50ms limit 100000
 ```
 
-The server also has vim, htop, tmux and mc, for trying the terminal by hand.
+The container `ftp` has five FTP servers, all with the user `me` and the
+password `pw`. The certificates are made when it is built:
+
+| Port | Server |
+|---|---|
+| 2120 | vsftpd without TLS |
+| 2121 | vsftpd, explicit TLS, must reuse the TLS session |
+| 2990 | vsftpd, implicit TLS |
+| 2122 | ProFTPD, explicit TLS, must reuse the TLS session |
+| 2123 | Pure-FTPd, explicit TLS |
+
+```sh
+cargo test -p sondalink-ftp --test servers -- --ignored --skip speed
+SONDALINK_SPEED_MB=1024 cargo test --release -p sondalink-ftp --test servers -- --ignored --nocapture speed
+```
+
+The SSH server also has vim, htop, tmux and mc, for trying the terminal by hand.
 
 > Never point the tests or a development build at a production server.
 
