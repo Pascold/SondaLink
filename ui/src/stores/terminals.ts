@@ -7,7 +7,17 @@ import { TerminalView } from "@/lib/terminal";
 
 import { useApp } from "./app";
 import { connectionOf, dropConnection, isConnected, newConnection, updateConnection, useConnect } from "./connect";
-import { changeLook, dropPanel, goExact, openBeside, openFilesAt, panelOf, reconnectFiles, useFiles } from "./files";
+import {
+  changeLook,
+  dropPanel,
+  goExact,
+  openBeside,
+  openFiles,
+  openFilesAt,
+  panelOf,
+  reconnectFiles,
+  useFiles,
+} from "./files";
 import { useSettings } from "./settings";
 import { type Tab, useTabs } from "./tabs";
 
@@ -113,10 +123,12 @@ function open(place: Pane["place"], session: Session) {
   window.setTimeout(() => connect(pane.id, place));
 }
 
-export const openSession = (session: Session) => open({ kind: "saved", id: session.id }, session);
+/** Connects a saved session: a terminal, or the files where there is none. */
+export const openSession = (session: Session) =>
+  session.protocol === "ssh" ? open({ kind: "saved", id: session.id }, session) : openFiles(session);
 
 /** Opens a terminal on an address such as `me@host:22`, or the files for
- *  `sftp://me@host/folder`; resolves to what is wrong with it, or `null`. */
+ *  `sftp://me@host/folder` and FTP; resolves to what is wrong with it, or `null`. */
 export async function openAddress(text: string): Promise<FormError | null> {
   try {
     const { session, password, files, folder } = await api.readAddress(text);

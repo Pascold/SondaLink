@@ -6,12 +6,15 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { api, type FormError, type Session, type SessionForm } from "@/lib/api";
+import { Unencrypted } from "@/components/sessions/ConnectBody";
+import { api, type Charset, type FormError, type Protocol, type Session, type SessionForm } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { testForm } from "@/stores/connect";
-import { sessionsChanged, useSessions } from "@/stores/sessions";
+import { PORTS, sessionsChanged, useSessions } from "@/stores/sessions";
 
 const AUTHS = ["password", "key", "agent", "interactive"] as const;
+const PROTOCOLS = Object.keys(PORTS) as Protocol[];
+const CHARSETS: Charset[] = ["utf8", "windows-1250", "iso-8859-2"];
 const close = () => useSessions.setState({ editing: null });
 
 /** The form of a new or saved session. */
@@ -42,7 +45,8 @@ function Form({ initial }: { initial: Session }) {
   const [busy, setBusy] = useState(false);
   const set = (change: Partial<Session>) => setSession((session) => ({ ...session, ...change }));
 
-  const { auth } = session;
+  const { auth, protocol } = session;
+  const isFtp = protocol !== "ssh";
   const hasSecret = auth === "password" || auth === "key";
   const saved = initial.savePassword && initial.auth === auth;
   const folders = [...new Set(sessions.map((s) => s.folder).filter(Boolean))].sort();
@@ -66,6 +70,14 @@ function Form({ initial }: { initial: Session }) {
       }
     });
   };
+  const setProtocol = (next: Protocol) => {
+    // A port of one's own stays.
+    if (port.trim() === String(PORTS[protocol])) setPort(String(PORTS[next]));
+    if (next !== "ssh" && auth !== "password") {
+      setPassword("");
+      set({ protocol: next, auth: "password" });
+    } else set({ protocol: next });
+  };
   const browse = () => {
     api.pickKeyFile().then(
       (keyFile) => keyFile && set({ keyFile }),
@@ -74,7 +86,12 @@ function Form({ initial }: { initial: Session }) {
   };
 
   /** A field with its label and what is wrong with it. */
-  const field = (name: string, label: string, problemKey: string | null, input: (id: string, wrong: boolean) => ReactNode) => {
+  const field = (
+    name: string,
+    label: string,
+    problemKey: string | null,
+    input: (id: string, wrong: boolean) => ReactNode,
+  ) => {
     const wrong = problemKey !== null && problem(problemKey);
     return (
       <>
@@ -92,45 +109,91 @@ function Form({ initial }: { initial: Session }) {
       </>
     );
   };
+  const choice = <T extends string>(
+    id: string,
+    value: T,
+    values: readonly T[],
+    text: string,
+    onChange: (value: T) => void,
+  ) => (
+    <Select value={value} onValueChange={(value) => onChange(value as T)}>
+      <SelectTrigger id={id} className="w-full">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {values.map((value) => (
+          <SelectItem key={value} value={value}>
+            {t(`${text}_${value}`)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
   const plain = { spellCheck: false, autoComplete: "off", autoCapitalize: "off" };
 
   return (
     <form onSubmit={save} className="grid gap-4">
       <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-3">
+        {field("protocol", "session.protocol", null, (id) => (
+          <>
+            {choice(id, protocol, PROTOCOLS, "session.protocol", setProtocol)}
+            {protocol === "ftp" && (
+              <div className="mt-2">
+                <Unencrypted />
+              </div>
+            )}
+          </>
+        ))}
         {field("host", "session.host", "session.problem_host", (id, wrong) => (
-          <Input {...plain} id={id} autoFocus aria-invalid={wrong} value={session.host} onChange={(e) => set({ host: e.target.value })} />
+          <Input
+            {...plain}
+            id={id}
+            autoFocus
+            aria-invalid={wrong}
+            value={session.host}
+            onChange={(e) => set({ host: e.target.value })}
+          />
         ))}
         {field("port", "session.port", "session.problem_port", (id, wrong) => (
-          <Input {...plain} id={id} inputMode="numeric" className="w-24" aria-invalid={wrong} value={port} onChange={(e) => setPort(e.target.value)} />
+          <Input
+            {...plain}
+            id={id}
+            inputMode="numeric"
+            className="w-24"
+            aria-invalid={wrong}
+            value={port}
+            onChange={(e) => setPort(e.target.value)}
+          />
         ))}
         {field("user", "session.user", "session.problem_user", (id, wrong) => (
-          <Input {...plain} id={id} aria-invalid={wrong} value={session.user} onChange={(e) => set({ user: e.target.value })} />
+          <Input
+            {...plain}
+            id={id}
+            aria-invalid={wrong}
+            placeholder={isFtp ? "anonymous" : undefined}
+            value={session.user}
+            onChange={(e) => set({ user: e.target.value })}
+          />
         ))}
-        {field("auth", "session.auth", null, (id) => (
-          <Select
-            value={auth}
-            onValueChange={(v) => {
+        {!isFtp &&
+          field("auth", "session.auth", null, (id) =>
+            choice(id, auth, AUTHS, "session.auth", (auth) => {
               // What was typed for one kind of login is not for another.
               setPassword("");
-              set({ auth: v as Session["auth"] });
-            }}
-          >
-            <SelectTrigger id={id} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {AUTHS.map((value) => (
-                <SelectItem key={value} value={value}>
-                  {t(`session.auth_${value}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ))}
+              set({ auth });
+            }),
+          )}
         {auth === "key" &&
           field("key", "session.key_file", "session.problem_key_file", (id, wrong) => (
             <div className="flex gap-2">
-              <Input {...plain} id={id} aria-invalid={wrong} placeholder="~/.ssh/id_ed25519" value={session.keyFile} onChange={(e) => set({ keyFile: e.target.value })} />
+              <Input
+                {...plain}
+                id={id}
+                aria-invalid={wrong}
+                placeholder="~/.ssh/id_ed25519"
+                value={session.keyFile}
+                onChange={(e) => set({ keyFile: e.target.value })}
+              />
               <Button type="button" variant="outline" onClick={browse}>
                 {t("session.browse")}
               </Button>
@@ -155,12 +218,29 @@ function Form({ initial }: { initial: Session }) {
               </label>
             </>
           ))}
+        {isFtp &&
+          field("charset", "session.charset", null, (id) =>
+            choice(id, session.charset, CHARSETS, "session.charset", (charset) => set({ charset })),
+          )}
         {field("name", "session.name", null, (id) => (
-          <Input {...plain} id={id} placeholder={t("session.name_hint")} value={session.name} onChange={(e) => set({ name: e.target.value })} />
+          <Input
+            {...plain}
+            id={id}
+            placeholder={t("session.name_hint")}
+            value={session.name}
+            onChange={(e) => set({ name: e.target.value })}
+          />
         ))}
         {field("folder", "session.folder", null, (id) => (
           <>
-            <Input {...plain} id={id} list={`${id}-list`} placeholder={t("session.folder_hint")} value={session.folder} onChange={(e) => set({ folder: e.target.value })} />
+            <Input
+              {...plain}
+              id={id}
+              list={`${id}-list`}
+              placeholder={t("session.folder_hint")}
+              value={session.folder}
+              onChange={(e) => set({ folder: e.target.value })}
+            />
             <datalist id={`${id}-list`}>
               {folders.map((folder) => (
                 <option key={folder} value={folder} />
@@ -175,7 +255,13 @@ function Form({ initial }: { initial: Session }) {
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" disabled={busy} className="mr-auto" onClick={() => void run(() => testForm(form))}>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy}
+          className="mr-auto"
+          onClick={() => void run(() => testForm(form))}
+        >
           {t("session.test")}
         </Button>
         <Button type="button" variant="ghost" onClick={close}>

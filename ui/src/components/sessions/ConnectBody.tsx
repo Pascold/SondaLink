@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, Loader2, ShieldAlert } from "lucide-react";
+import { CircleCheck, CircleX, Loader2, LockOpen, ShieldAlert } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,8 @@ interface Props {
 export function ConnectBody({ connection, onClose, onRetry }: Props) {
   const { t } = useI18n();
   const { question, outcome, step } = connection;
-  if (question) return <QuestionForm key={question.id} connection={connection} question={question.question} onClose={onClose} />;
+  if (question)
+    return <QuestionForm key={question.id} connection={connection} question={question.question} onClose={onClose} />;
   if (outcome) {
     if ("ok" in outcome) return <Success server={outcome.ok} onClose={onClose} />;
     return <Failure connection={connection} error={outcome.error} onClose={onClose} onRetry={onRetry} />;
@@ -60,6 +61,17 @@ function Key({ title, hostKey }: { title?: string; hostKey: HostKey }) {
   );
 }
 
+/** Everyone on the way can read along. */
+export function Unencrypted() {
+  const { t } = useI18n();
+  return (
+    <p className="flex gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-2.5 text-xs text-foreground">
+      <LockOpen className="size-4 shrink-0 text-destructive" />
+      <span className="min-w-0">{t("connect.plain_password")}</span>
+    </p>
+  );
+}
+
 function Success({ server, onClose }: { server: ServerInfo; onClose: () => void }) {
   const { t } = useI18n();
   return (
@@ -71,13 +83,31 @@ function Success({ server, onClose }: { server: ServerInfo; onClose: () => void 
       <p className="selectable text-xs wrap-anywhere text-muted-foreground">
         {t("connect.software")}: {server.software}
       </p>
-      <Key title={t("connect.host_key")} hostKey={server.hostKey} />
+      {server.hostKey ? (
+        <Key
+          title={t(server.hostKey.algorithm === "X.509" ? "connect.certificate" : "connect.host_key")}
+          hostKey={server.hostKey}
+        />
+      ) : (
+        <Unencrypted />
+      )}
       <Buttons>
         <Button autoFocus onClick={onClose}>
           {t("common.close")}
         </Button>
       </Buttons>
     </>
+  );
+}
+
+/** The raw message of a server or a library. */
+function Details({ text }: { text: string }) {
+  const { t } = useI18n();
+  return (
+    <details className="text-xs text-muted-foreground">
+      <summary className="cursor-default">{t("connect.details")}</summary>
+      <p className="selectable mt-1.5 rounded-md bg-muted p-2 font-mono break-words whitespace-pre-wrap">{text}</p>
+    </details>
   );
 }
 
@@ -97,12 +127,7 @@ function Failure({ connection, error, onClose, onRetry }: Props & { error: Conne
           <p className="text-xs text-muted-foreground">{t("connect.forget_text")}</p>
         </>
       )}
-      {error.detail && !error.changedKey && (
-        <details className="text-xs text-muted-foreground">
-          <summary className="cursor-default">{t("connect.details")}</summary>
-          <p className="selectable mt-1.5 rounded-md bg-muted p-2 font-mono break-words whitespace-pre-wrap">{error.detail}</p>
-        </details>
-      )}
+      {error.detail && !error.changedKey && <Details text={error.detail} />}
       <Buttons>
         {error.changedKey ? (
           <Button variant="destructive" className="mr-auto" onClick={() => forgetKey(connection, onRetry)}>
@@ -123,7 +148,12 @@ function Failure({ connection, error, onClose, onRetry }: Props & { error: Conne
 
 function QuestionForm({ connection, question, onClose }: Omit<Props, "onRetry"> & { question: Question }) {
   const { t, tf } = useI18n();
-  const count = question.kind === "hostKey" ? 0 : question.kind === "interactive" ? question.prompts.length : 1;
+  const count =
+    question.kind === "hostKey" || question.kind === "certificate"
+      ? 0
+      : question.kind === "interactive"
+        ? question.prompts.length
+        : 1;
   const [values, setValues] = useState<string[]>(() => Array(count).fill(""));
   const id = useId();
   const [remember, setRemember] = useState("remember" in question && question.remember);
@@ -159,6 +189,31 @@ function QuestionForm({ connection, question, onClose }: Omit<Props, "onRetry"> 
         <Buttons>
           {cancel}
           <Button type="submit">{t("connect.trust")}</Button>
+        </Buttons>
+      </form>
+    );
+  }
+
+  if (question.kind === "certificate") {
+    const { host, port, key, reason, detail, changed } = question;
+    return (
+      <form onSubmit={send} className="grid gap-4">
+        <h3 className="flex items-center gap-2 font-medium">
+          <ShieldAlert className="size-5 shrink-0 text-destructive" />
+          {t("connect.certificate_title")}
+        </h3>
+        <div role="alert" className="grid gap-1 text-sm">
+          {changed && <p className="font-medium text-destructive">{t("connect.certificate_changed")}</p>}
+          <p>{t(reason)}</p>
+        </div>
+        <p className="text-sm wrap-anywhere text-muted-foreground">{tf("connect.certificate_text", { host, port })}</p>
+        <Key hostKey={key} />
+        <Details text={detail} />
+        <Buttons>
+          {cancel}
+          <Button type="submit" variant={changed ? "destructive" : "default"}>
+            {t("connect.trust")}
+          </Button>
         </Buttons>
       </form>
     );
@@ -203,6 +258,7 @@ function QuestionForm({ connection, question, onClose }: Omit<Props, "onRetry"> 
           {t(password ? "connect.password_again" : "connect.passphrase_again")}
         </p>
       )}
+      {password && question.plain && <Unencrypted />}
       {input(0, false, title)}
       {question.canRemember && (
         <label className="flex items-center gap-2 text-xs text-muted-foreground">

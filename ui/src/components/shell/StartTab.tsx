@@ -2,6 +2,7 @@ import { Keyboard, Plus, Settings } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
 import logo from "../../../../assets/icon/sondalink.svg";
+import { Unencrypted } from "@/components/sessions/ConnectBody";
 import { Button } from "@/components/ui/button";
 import type { AppInfo } from "@/lib/api";
 import { Input } from "@/components/ui/input";
@@ -12,7 +13,14 @@ import { newSession } from "@/stores/sessions";
 import { openAddress } from "@/stores/terminals";
 
 /** The shortcuts the start tab lists. */
-const LISTED: CommandId[] = ["session.new", "tab.close", "tab.next", "terminal.split", "sidebar.toggle", "settings.open"];
+const LISTED: CommandId[] = [
+  "session.new",
+  "tab.close",
+  "tab.next",
+  "terminal.split",
+  "sidebar.toggle",
+  "settings.open",
+];
 
 export function StartTab({ app }: { app: AppInfo }) {
   const { t } = useI18n();
@@ -96,6 +104,11 @@ function QuickConnection() {
         <p role="alert" className="mt-1.5 text-xs text-destructive">
           {problem}
         </p>
+      )}
+      {/^\s*ftp:/i.test(address) && (
+        <div className="mt-2">
+          <Unencrypted />
+        </div>
       )}
     </form>
   );

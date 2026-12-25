@@ -80,18 +80,25 @@ export type Auth = "password" | "key" | "agent" | "interactive";
 
 /** A saved server. Its password never comes here; `savePassword` tells
  *  that there is one. */
+/** FTP with TLS from the login on, from the first byte on, or without. */
+export type Protocol = "ssh" | "ftps" | "ftps-implicit" | "ftp";
+export type Charset = "utf8" | "windows-1250" | "iso-8859-2";
+
 export interface Session {
   /** "" until it is saved. */
   id: string;
   name: string;
   /** "" for none. */
   folder: string;
+  protocol: Protocol;
   host: string;
   port: number;
   user: string;
   auth: Auth;
   keyFile: string;
   savePassword: boolean;
+  /** Of file names on an FTP server. */
+  charset: Charset;
   /** Folders of the server the user comes back to. */
   bookmarks: string[];
 }
@@ -106,8 +113,7 @@ export interface SessionForm {
 
 export type FormError =
   /** Text keys of the wrong fields. */
-  | { kind: "invalid"; problems: string[] }
-  | { kind: "failed"; message: string };
+  { kind: "invalid"; problems: string[] } | { kind: "failed"; message: string };
 
 export interface SavedSessions {
   sessions: Session[];
@@ -129,7 +135,26 @@ export interface HostKey {
 /** What a connection asks the user. */
 export type Question =
   | { kind: "hostKey"; host: string; port: number; key: HostKey }
-  | { kind: "password"; user: string; host: string; again: boolean; canRemember: boolean; remember: boolean }
+  | {
+      kind: "certificate";
+      host: string;
+      port: number;
+      key: HostKey;
+      /** A text key. */
+      reason: string;
+      detail: string;
+      changed: boolean;
+    }
+  | {
+      kind: "password";
+      user: string;
+      host: string;
+      /** Nothing encrypts it on its way. */
+      plain: boolean;
+      again: boolean;
+      canRemember: boolean;
+      remember: boolean;
+    }
   | { kind: "passphrase"; file: string; again: boolean; canRemember: boolean; remember: boolean }
   | {
       kind: "interactive";
@@ -140,14 +165,15 @@ export type Question =
     };
 
 export interface Answer {
-  /** One for each field; none trusts a host key. */
+  /** One for each field; none trusts a host key or a certificate. */
   values: string[];
   remember: boolean;
 }
 
 export interface ServerInfo {
   software: string;
-  hostKey: HostKey;
+  /** Or its certificate; `null` without encryption. */
+  hostKey: HostKey | null;
 }
 
 export interface ConnectError {
@@ -328,8 +354,7 @@ export interface QueueRow {
 }
 
 export type Change =
-  | { kind: "remove" | "hold" | "release" | "retry" }
-  | { kind: "move"; to: "first" | "up" | "down" | "last" };
+  { kind: "remove" | "hold" | "release" | "retry" } | { kind: "move"; to: "first" | "up" | "down" | "last" };
 
 /** What else gets new permissions. */
 export type Inside = "nothing" | "everything" | "files" | "folders";

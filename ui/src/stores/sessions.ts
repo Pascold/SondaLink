@@ -1,12 +1,14 @@
 // The saved sessions, and the dialogs that work on them.
 import { create } from "zustand";
 
-import { api, type SavedSessions, type Session } from "@/lib/api";
+import { api, type Protocol, type SavedSessions, type Session } from "@/lib/api";
 
 import { useApp } from "./app";
 import { changeSettings } from "./settings";
 
-export const SSH_PORT = 22;
+/** The kinds of connections in the order the form offers them, with their
+ *  usual ports. FTP without encryption is the last resort. */
+export const PORTS: Record<Protocol, number> = { ssh: 22, ftps: 21, "ftps-implicit": 990, ftp: 21 };
 
 interface SessionsStore {
   sessions: Session[];
@@ -35,12 +37,14 @@ export function newSession(folder = "") {
       id: "",
       name: "",
       folder,
+      protocol: "ssh",
       host: "",
-      port: SSH_PORT,
+      port: PORTS.ssh,
       user: "",
       auth: "password",
       keyFile: "",
       savePassword: false,
+      charset: "utf8",
       bookmarks: [],
     },
   });

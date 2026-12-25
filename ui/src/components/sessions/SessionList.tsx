@@ -43,13 +43,21 @@ function rowsOf(sessions: Session[], closed: string[], search: string, language:
   };
   const compare = new Intl.Collator(language, { numeric: true, sensitivity: "base" }).compare;
   const found = sessions.filter(matches).sort((a, b) => compare(a.name, b.name));
-  const row = (session: Session): Row => ({ kind: "session", key: session.id, session, inFolder: session.folder !== "" });
+  const row = (session: Session): Row => ({
+    kind: "session",
+    key: session.id,
+    session,
+    inFolder: session.folder !== "",
+  });
   const folders = [...new Set(found.map((s) => s.folder).filter(Boolean))].sort(compare);
   return [
     ...folders.flatMap((name): Row[] => {
       const inside = found.filter((s) => s.folder === name);
       const open = words.length > 0 || !closed.includes(name);
-      return [{ kind: "folder", key: `folder:${name}`, name, open, count: inside.length }, ...(open ? inside.map(row) : [])];
+      return [
+        { kind: "folder", key: `folder:${name}`, name, open, count: inside.length },
+        ...(open ? inside.map(row) : []),
+      ];
     }),
     ...found.filter((s) => !s.folder).map(row),
   ];
@@ -184,7 +192,13 @@ export function SessionList() {
             return (
               <ContextMenu key={row.key}>
                 <ContextMenuTrigger asChild>
-                  <div {...shared} aria-level={1} aria-expanded={row.open} className={look} onClick={() => setOpen(row.name, !row.open)}>
+                  <div
+                    {...shared}
+                    aria-level={1}
+                    aria-expanded={row.open}
+                    className={look}
+                    onClick={() => setOpen(row.name, !row.open)}
+                  >
                     <ChevronRight className={cn("size-3.5 shrink-0 text-muted-foreground", row.open && "rotate-90")} />
                     <Icon className="size-3.5 shrink-0 text-muted-foreground" />
                     <span className="truncate">{row.name}</span>
@@ -204,7 +218,7 @@ export function SessionList() {
                 <div
                   {...shared}
                   aria-level={row.inFolder ? 2 : 1}
-                  title={`${session.user}@${session.host}:${session.port}`}
+                  title={`${session.user}@${session.host}:${session.port} · ${t(`session.protocol_${session.protocol}`)}`}
                   className={cn(look, row.inFolder ? "pl-6" : "pl-2")}
                   onDoubleClick={() => openSession(session)}
                 >
@@ -214,7 +228,9 @@ export function SessionList() {
               </ContextMenuTrigger>
               <ContextMenuContent>
                 <ContextMenuItem onSelect={() => openSession(session)}>{t("session.connect")}</ContextMenuItem>
-                <ContextMenuItem onSelect={() => openFiles(session)}>{t("session.open_files")}</ContextMenuItem>
+                {session.protocol === "ssh" && (
+                  <ContextMenuItem onSelect={() => openFiles(session)}>{t("session.open_files")}</ContextMenuItem>
+                )}
                 <ContextMenuItem onSelect={() => testSession(session)}>{t("session.test")}</ContextMenuItem>
                 <ContextMenuItem onSelect={() => edit(session)}>{t("session.edit")}</ContextMenuItem>
                 <ContextMenuItem

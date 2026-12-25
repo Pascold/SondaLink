@@ -1,4 +1,4 @@
-import { CircleAlert, Info, Plug, PlugZap, X } from "lucide-react";
+import { CircleAlert, Info, LockOpen, Plug, PlugZap, X } from "lucide-react";
 
 import type { AppInfo } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -31,6 +31,12 @@ export function StatusBar({ app }: { app: AppInfo }) {
           <span className="selectable truncate">
             {place.user}@{place.server.host}:{place.server.port} · {server.software}
           </span>
+          {!server.hostKey && (
+            <span className="flex shrink-0 items-center gap-1 text-destructive" title={t("connect.plain_password")}>
+              <LockOpen className="size-3.5" />
+              {t("status.not_encrypted")}
+            </span>
+          )}
         </span>
       ) : (
         <span className="flex shrink-0 items-center gap-1.5">
