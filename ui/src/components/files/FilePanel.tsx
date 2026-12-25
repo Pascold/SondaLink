@@ -7,6 +7,7 @@ import {
   CircleX,
   Eye,
   FolderPlus,
+  GitCompareArrows,
   House,
   MoreHorizontal,
   Plus,
@@ -30,9 +31,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { arrange, isFolder, shownName, sizeText } from "@/lib/files";
+import type { Entry } from "@/lib/api";
+import { arrange, compareFolders, type Difference, isFolder, shownName, sizeText } from "@/lib/files";
 import { useDrag } from "@/lib/drag";
 import { useI18n } from "@/lib/i18n";
+import { useKeysLabels, withKeys } from "@/lib/keymap";
 import { cn } from "@/lib/utils";
 import { isConnected, useConnect } from "@/stores/connect";
 import {
@@ -49,6 +52,7 @@ import {
   refresh,
   saveBookmarks,
   spotOf,
+  toggleCompare,
   useFiles,
 } from "@/stores/files";
 import { editFile } from "@/stores/edits";
@@ -80,8 +84,10 @@ export function FilePanel(props: Props) {
 
 function Shown({ id, title, other, pane, onClose, panel }: Props & { panel: Panel }) {
   const { t, tf, language } = useI18n();
+  const keys = useKeysLabels();
   const { remote, listing, loading, error } = panel;
-  const { sort, hidden } = useFiles();
+  const { sort, hidden, comparing } = useFiles();
+  const across = useFiles((s) => (s.comparing && other ? s.panels[other]?.listing : null));
   const connection = useConnect((s) => (remote ? s.connections[remote.request] : undefined));
   const terminal = useTerminals((s) => (pane ? s.panes[pane] : undefined));
   const list = useRef<FileListHandle>(null);
@@ -97,6 +103,11 @@ function Shown({ id, title, other, pane, onClose, panel }: Props & { panel: Pane
     [listing, sort, hidden, text, language],
   );
   const chosen = useMemo(() => entries.filter((entry) => selection.names.has(entry.name)), [entries, selection]);
+
+  const differences = useMemo(
+    () => (listing && across ? compareFolders(listing.entries, across.entries) : null),
+    [listing, across],
+  );
 
   const waiting = connection && !connection.ended && !(connection.outcome && "ok" in connection.outcome);
   const ended = connection?.ended;
@@ -167,6 +178,14 @@ function Shown({ id, title, other, pane, onClose, panel }: Props & { panel: Pane
           <Tool label={t("files.to_terminal")} disabled={!ready} onClick={goToTerminal} icon={<TerminalSquare />} />
         )}
         <span className="ml-auto" />
+        {other && (
+          <Tool
+            label={withKeys(t("files.compare"), keys("files.compare"))}
+            aria-pressed={comparing}
+            onClick={toggleCompare}
+            icon={<GitCompareArrows className={cn(comparing && "text-primary")} />}
+          />
+        )}
         {transfer && (
           <Tool
             label={transferLabel}
@@ -230,6 +249,16 @@ function Shown({ id, title, other, pane, onClose, panel }: Props & { panel: Pane
         onOpen={(path) => void goExact(id, path)}
         onType={(text) => void goTo(id, text)}
       />
+      {differences && ready && (
+        <Compared
+          entries={entries}
+          differences={differences}
+          onSelect={(names) => {
+            setSelection({ path, names: new Set(names), cursor: names[0] ?? null, anchor: names[0] ?? null });
+            list.current?.focus();
+          }}
+        />
+      )}
       {error && !ended && (
         <div role="alert" className="flex shrink-0 items-start gap-2 border-b bg-destructive/10 px-2.5 py-1.5 text-xs">
           <CircleX className="mt-0.5 size-3.5 shrink-0 text-destructive" />
@@ -275,6 +304,7 @@ function Shown({ id, title, other, pane, onClose, panel }: Props & { panel: Pane
             transferLabel={transferLabel}
             openTransfers={other !== undefined}
             onEdit={remote ? (name) => editFile(id, name) : undefined}
+            differences={differences}
           />
         )}
         {listing && !loading && entries.length === 0 && (
@@ -345,6 +375,44 @@ function Shown({ id, title, other, pane, onClose, panel }: Props & { panel: Pane
         </div>
       )}
     </section>
+  );
+}
+
+const DIFFERENCES: Difference[] = ["only", "newer", "older", "size", "kind"];
+
+/** What is different on this side, and a way to select what the other one
+ *  lacks. */
+function Compared({
+  entries,
+  differences,
+  onSelect,
+}: {
+  entries: Entry[];
+  differences: ReadonlyMap<string, Difference>;
+  onSelect: (names: string[]) => void;
+}) {
+  const { t, tf } = useI18n();
+  const named = (...wanted: Difference[]) =>
+    entries.map(({ name }) => name).filter((name) => wanted.some((one) => differences.get(name) === one));
+  const parts = DIFFERENCES.map((one) => ({ one, count: named(one).length })).filter(({ count }) => count > 0);
+  const missing = named("only", "newer");
+  return (
+    <div
+      role="status"
+      title={t("files.compare_hint")}
+      className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b bg-sidebar px-2.5 py-1 text-xs text-muted-foreground"
+    >
+      <span className="min-w-0 flex-1 basis-32">
+        {parts.length === 0
+          ? t("files.compare_same")
+          : parts.map(({ one, count }) => tf(`files.compare_count_${one}`, { count })).join(", ")}
+      </span>
+      {missing.length > 0 && (
+        <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => onSelect(missing)}>
+          {t("files.compare_select")}
+        </Button>
+      )}
+    </div>
   );
 }
 

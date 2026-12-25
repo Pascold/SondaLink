@@ -37,7 +37,7 @@ import { applyTheme } from "@/lib/theme";
 import { useApp } from "@/stores/app";
 import { listenToWorker } from "@/stores/connect";
 import { listenToEdits, useEdits } from "@/stores/edits";
-import { loadBookmarks } from "@/stores/files";
+import { loadBookmarks, toggleCompare } from "@/stores/files";
 import { loadSessions, newSession } from "@/stores/sessions";
 import { settingsSaved, useSettings } from "@/stores/settings";
 import { type Tab, useTabs } from "@/stores/tabs";
@@ -180,6 +180,7 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
       },
       "terminal.other": focusOtherPane,
       "files.toggle": () => toggleFiles(),
+      "files.compare": toggleCompare,
       "edits.open": () => useEdits.setState({ shown: true }),
       "transfers.toggle": toggleTransfers,
       "transfers.pause": () => pauseTransfers(!useTransfers.getState().summary.paused),

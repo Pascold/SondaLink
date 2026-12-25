@@ -17,6 +17,7 @@ import { LANGUAGE_NAMES, useI18n } from "@/lib/i18n";
 import { useKeysLabels } from "@/lib/keymap";
 import { openOutside, useApp } from "@/stores/app";
 import { useEdits } from "@/stores/edits";
+import { toggleCompare } from "@/stores/files";
 import { changeSettings, useSettings } from "@/stores/settings";
 import { exportConfig, importConfig, newSession } from "@/stores/sessions";
 import { useTabs } from "@/stores/tabs";
@@ -95,6 +96,10 @@ export function MenuBar({ onCloseTab, onToggleSidebar, onQuit }: Props) {
           <MenubarItem onSelect={() => useEdits.setState({ shown: true })}>
             {t("edits.title")}
             <MenubarShortcut>{keys("edits.open")}</MenubarShortcut>
+          </MenubarItem>
+          <MenubarItem disabled={tab?.kind !== "files"} onSelect={toggleCompare}>
+            {t("files.compare")}
+            <MenubarShortcut>{keys("files.compare")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
           <MenubarSub>

@@ -65,6 +65,40 @@ export function modeText(mode: number): string {
   return three(6, 0o4000, "s") + three(3, 0o2000, "s") + three(0, 0o1000, "t");
 }
 
+/** How a file differs from the one with the same name on the other side:
+ *  "size" if the dates do not tell which is newer, "kind" if one of them is
+ *  a folder. */
+export type Difference = "only" | "newer" | "older" | "size" | "kind";
+
+/** Seconds two dates may differ and still be the same: some disks keep
+ *  even seconds only, and some FTP lists only minutes or days. */
+function tolerance(...dates: number[]): number {
+  if (dates.some((date) => date % 86_400 === 0)) return 86_400;
+  return dates.some((date) => date % 60 === 0) ? 60 : 2;
+}
+
+/** What is different in `mine` from `other`, by name. Folders with the
+ *  same name count as the same; nothing looks into them. */
+export function compareFolders(mine: Entry[], other: Entry[]): Map<string, Difference> {
+  const there = new Map(other.map((entry) => [entry.name, entry]));
+  const differences = new Map<string, Difference>();
+  for (const entry of mine) {
+    const match = there.get(entry.name);
+    const difference = match ? differenceOf(entry, match) : "only";
+    if (difference) differences.set(entry.name, difference);
+  }
+  return differences;
+}
+
+function differenceOf(mine: Entry, other: Entry): Difference | null {
+  if (isFolder(mine) !== isFolder(other)) return "kind";
+  // The size and date of a link are its own, not those of the file.
+  if (mine.kind !== "file" || other.kind !== "file") return null;
+  const [a, b] = [mine.modified, other.modified];
+  if (a !== null && b !== null && Math.abs(a - b) > tolerance(a, b)) return a > b ? "newer" : "older";
+  return mine.size !== null && other.size !== null && mine.size !== other.size ? "size" : null;
+}
+
 export type SortKey = "name" | "size" | "modified" | "mode";
 
 export interface Sort {

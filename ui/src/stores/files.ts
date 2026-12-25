@@ -81,6 +81,8 @@ interface FilesStore {
   hidden: boolean;
   /** New terminals have a file panel. */
   beside: boolean;
+  /** The folders of both sides are compared. */
+  comparing: boolean;
 }
 
 const LOOK_KEY = "sondalink.files";
@@ -105,8 +107,11 @@ export const useFiles = create<FilesStore>(() => ({
   panels: {},
   dialog: null,
   bookmarks: [],
+  comparing: false,
   ...loadLook(),
 }));
+
+export const toggleCompare = () => useFiles.setState(({ comparing }) => ({ comparing: !comparing }));
 
 export function changeLook(change: Partial<Pick<FilesStore, "sort" | "hidden" | "beside">>) {
   useFiles.setState(change);

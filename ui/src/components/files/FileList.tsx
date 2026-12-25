@@ -2,11 +2,16 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   ArrowDown,
   ArrowUp,
+  CirclePlus,
+  ClockArrowDown,
+  ClockArrowUp,
+  Diff,
   File,
   FileCog,
   FileSymlink,
   Folder,
   FolderSymlink,
+  type LucideIcon,
 } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, type Ref, useEffect, useImperativeHandle, useRef } from "react";
 
@@ -19,7 +24,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import type { Entry, Listing } from "@/lib/api";
-import { dateText, isFolder, modeText, shownName, sizeText, type SortKey } from "@/lib/files";
+import { dateText, type Difference, isFolder, modeText, shownName, sizeText, type SortKey } from "@/lib/files";
 import { startDrag, useDrag } from "@/lib/drag";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -64,7 +69,17 @@ interface Props {
   openTransfers: boolean;
   /** Opens a file in another program; only for those of servers. */
   onEdit?: (name: string) => void;
+  /** What is not the same on the other side, if that is compared. */
+  differences: ReadonlyMap<string, Difference> | null;
 }
+
+const DIFFERENCES: Record<Difference, { icon: LucideIcon; look: string }> = {
+  only: { icon: CirclePlus, look: "text-success" },
+  newer: { icon: ClockArrowUp, look: "text-primary" },
+  older: { icon: ClockArrowDown, look: "text-warning" },
+  size: { icon: Diff, look: "text-warning" },
+  kind: { icon: Diff, look: "text-destructive" },
+};
 
 /** The columns; the narrow panel beside a terminal shows fewer. */
 const COLUMNS: { key: SortKey; look: string }[] = [
@@ -90,6 +105,7 @@ export function FileList({
   transferLabel,
   openTransfers,
   onEdit,
+  differences,
 }: Props) {
   const { t, language } = useI18n();
   const { id, select } = panel;
@@ -318,6 +334,7 @@ export function FileList({
                 if (!entry) return null;
                 const chosen = selection.names.has(entry.name);
                 const name = shownName(entry.name);
+                const difference = differences?.get(entry.name);
                 return (
                   <div
                     key={entry.name}
@@ -339,6 +356,7 @@ export function FileList({
                     <div role="gridcell" title={name} className={cn("flex items-center gap-1.5", NAME)}>
                       <Icon entry={entry} />
                       <span className="truncate">{name}</span>
+                      {difference && <Mark difference={difference} />}
                     </div>
                     <div role="gridcell" className={cn("text-muted-foreground tabular-nums", SIZE)}>
                       {entry.size === null ? "" : sizeText(entry.size, language)}
@@ -413,6 +431,17 @@ export function FileList({
         </ContextMenuContent>
       </ContextMenu>
     </div>
+  );
+}
+
+function Mark({ difference }: { difference: Difference }) {
+  const { t } = useI18n();
+  const { icon: Icon, look } = DIFFERENCES[difference];
+  const label = t(`files.compare_${difference}`);
+  return (
+    <span role="img" aria-label={label} title={label} className={cn("ml-auto shrink-0", look)}>
+      <Icon className="size-3.5" />
+    </span>
   );
 }
 
