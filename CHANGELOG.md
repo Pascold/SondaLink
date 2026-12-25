@@ -61,6 +61,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fingerprint, and can be trusted for that one server. It asks again when the
   certificate changes.
 - Quick connection to `ftps://` and `ftp://` addresses.
+- Jump hosts: a session can go through the server of another saved session,
+  also through several in a row. Terminals, files, transfers and tunnels all
+  do. Each server on the way has its own login and its own trusted key.
+- SSH tunnels, saved with the session: local, remote and SOCKS5. They listen
+  only for this computer unless told otherwise.
+- Files of a server open in a program of this computer, and SondaLink offers
+  to send them when they are saved. If the file on the server changed
+  meanwhile, it asks. Changes that were not sent survive closing the program.
+- Comparing the two folders of a files tab by names, sizes and dates, and
+  selecting what is missing or newer.
 - Moving files into another folder by dragging them onto it.
 - File names that are not valid UTF-8 stay as they are on the server.
   Characters that could disguise a name are shown as a sign.

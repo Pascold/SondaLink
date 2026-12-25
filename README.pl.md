@@ -24,8 +24,8 @@ która działa dalej, gdy pracujesz. Nie potrzebuje instalatora: jej okno
 korzysta z web view, który system już ma.
 
 > **SondaLink jest na wczesnym etapie prac.** Nie ma jeszcze wydania,
-> a program zapisuje serwery, otwiera terminale SSH oraz zarządza plikami
-> i przesyła je przez SFTP, FTPS i FTP. Funkcje poniżej to plan wersji 0.1.0;
+> a program zapisuje serwery, otwiera terminale i tunele SSH oraz przesyła
+> i edytuje pliki i zarządza nimi przez SFTP, FTPS i FTP. Funkcje poniżej to plan wersji 0.1.0;
 > [Plany](#plany) pokazują, co jest gotowe.
 
 ## Funkcje
@@ -39,6 +39,10 @@ Planowane w wersji 0.1.0:
   przez agenta SSH albo kodem jednorazowym, także przez host pośredni.
 - **Pliki obok terminala**: panel SFTP tego samego serwera albo dwa panele,
   lokalny i zdalny.
+- **Edycja plików serwera** w programie na Twoim komputerze. SondaLink odsyła
+  je po zapisaniu i pyta, jeśli zmienił je ktoś inny.
+- **Porównywanie folderów**: widać, czego brakuje, co jest nowsze, a co inne.
+- **Tunele**: lokalny, zdalny i SOCKS5, zapisywane w sesji.
 - **Kolejka przesyłania**, która przeżywa ponowne uruchomienie: pauza,
   wznowienie i ponowienie, wiele plików naraz, a żaden Twój plik nie jest
   zastępowany, zanim jego pobieranie się zakończy.
@@ -53,7 +57,7 @@ Planowane w wersji 0.1.0:
 
 | Protokół | Stan |
 |---|---|
-| SSH (terminal, tunele) | Działa terminal, tunele planowane w 0.1.0 |
+| SSH (terminal, tunele) | Działa |
 | SFTP | Działa |
 | FTPS (jawny i niejawny TLS) | Działa |
 | FTP | Działa, z ostrzeżeniem: hasło nie jest szyfrowane |
@@ -154,6 +158,34 @@ gdzie zostało zamknięte. Ta sekcja będzie rosła razem z [planami](#plany).
     kompletny. Wysyłanie pisze wprost do pliku na serwerze, więc przerwane
     zostawia go niepełnym, dopóki nie zostanie dokończone.
   - Dowiązania do folderów są pomijane.
+- **Edycja**: `F4` albo *Edytuj* na pliku serwera otwiera jego kopię w
+  programie na tym komputerze. Gdy ją tam zapiszesz, SondaLink zaproponuje
+  wysłanie; zaznaczona opcja wysyła ten plik po każdym zapisie.
+  - Jeśli plik na serwerze zmienił się od otwarcia, SondaLink pyta: nadpisać
+    go, zapisać Twój pod nową nazwą czy zdecydować później.
+  - *Widok → Pliki otwarte w innych programach* pokazuje kopie. Te z
+    niewysłanymi zmianami zostają na tym komputerze po zamknięciu SondaLink;
+    następnym razem można je otworzyć albo pokazać w folderze.
+  - Dokumenty i obrazy otwierają się w swoim zwykłym programie. Wszystko inne,
+    także skrypty, otwiera edytor tekstu systemu albo wybrany w ustawieniach i
+    nigdy nie jest to uruchamiane.
+- **Porównywanie folderów** (`Ctrl+Shift+K` w karcie z dwoma panelami)
+  oznacza to, co jest tylko po jednej stronie, nowsze, starsze albo ma inny
+  rozmiar. *Zaznacz brakujące i nowsze* przygotowuje to do przesłania.
+  Porównywane są tylko dwa otwarte foldery, bez podfolderów i bez zawartości
+  plików.
+- **Tunele** (`Ctrl+Shift+U`) są zapisywane w sesji i zostają otwarte, dopóki
+  ich nie zatrzymasz albo nie zakończysz programu.
+  - *Lokalny*: port tutaj prowadzi do miejsca, do którego dociera serwer, na
+    przykład do bazy danych, która nasłuchuje tylko tam. *Zdalny*: port serwera
+    prowadzi do miejsca, do którego dociera ten komputer. *SOCKS5*: proxy dla
+    programów tutaj, które łączy z serwera.
+  - Nasłuchują na `127.0.0.1`, więc nikt inny z nich nie skorzysta. Przy innym
+    adresie SondaLink pokazuje ostrzeżenie. Tunel zdalny dostępny dla innych
+    wymaga też `GatewayPorts` na serwerze.
+- **Host pośredni**: wybierz w formularzu sesji inną zapisaną sesję, a każde
+  połączenie pójdzie przez jej serwer. Może ona mieć własny host pośredni. Gdy
+  tamtej sesji już nie ma, SondaLink nie połączy się zamiast tego bezpośrednio.
 - **Kopiowanie i wklejanie**: `Ctrl+Shift+C` i `Ctrl+Shift+V` albo prawy
   przycisk myszy; w programie, który używa myszy, przytrzymaj `Shift`.
   SondaLink pyta przed wklejeniem kilku wierszy, które powłoka uruchomiłaby
@@ -174,8 +206,8 @@ gdzie zostało zamknięte. Ta sekcja będzie rosła razem z [planami](#plany).
 - **Eksport i import** (menu *Plik*): ustawienia i sesje w jednym pliku, bez
   haseł. Import dodaje sesje do tych, które już są.
 - **Ustawienia** (*Plik → Ustawienia*): język, motyw (jasny, ciemny albo
-  systemowy), czcionka i kolory terminali, liczba połączeń i limity prędkości
-  przesyłania oraz wszystkie skróty klawiszowe. Zmiana działa i zapisuje się
+  systemowy), edytor tekstu, czcionka i kolory terminali, liczba połączeń i
+  limity prędkości przesyłania oraz wszystkie skróty klawiszowe. Zmiana działa i zapisuje się
   od razu.
 - **Dziennik programu** (*Pomoc → Dziennik programu*): ostrzeżenia i błędy od
   uruchomienia, przydatne w zgłoszeniach. Obok zostaje dziennik z
@@ -193,6 +225,9 @@ gdzie zostało zamknięte. Ta sekcja będzie rosła razem z [planami](#plany).
 | `Ctrl+Shift+D`, `Ctrl+Shift+O` | Podziel terminal, przejdź do drugiego |
 | `Ctrl+Shift+E` | Pokaż lub ukryj pliki obok terminala |
 | `Ctrl+Shift+J` | Pokaż lub ukryj kolejkę przesyłania |
+| `Ctrl+Shift+K` | Porównaj foldery w karcie z plikami |
+| `Ctrl+Shift+U` | Tunele |
+| `F4` | Edytuj zaznaczony plik serwera |
 | `Ctrl+Shift+B` | Pokaż lub ukryj panel boczny |
 | `Ctrl+,` | Ustawienia |
 | `Ctrl+Shift+Q` | Zakończ |
@@ -215,6 +250,7 @@ Na macOS zamiast `Ctrl` jest `Cmd`.
 | `queue.json` | Niezakończone przesyłanie: nazwy, foldery i serwery, bez haseł |
 | `queue.lock` | Pusty; pilnuje, żeby drugi SondaLink nie używał tej samej kolejki |
 | `queue.broken.json` | Kolejka, której nie udało się odczytać |
+| `edits/` | Kopie plików serwerów otwartych w innych programach, każda w folderze z `edit.json` (skąd jest, bez haseł) i pustym `lock`. Kopie bez niewysłanych zmian znikają przy starcie SondaLink |
 | `window.toml` | Rozmiar i położenie okna |
 | `sondalink.log`, `sondalink.old.log` | Dziennik tego i poprzedniego uruchomienia |
 
@@ -239,7 +275,9 @@ zwinięte foldery sesji, wygląd paneli plików i ostatni folder tego komputera:
 SondaLink nie ma telemetrii, kont ani własnego serwera. Łączy się tylko z
 serwerami, które podasz, i tylko na Twoje polecenie, oraz z agentem SSH
 na Twoim komputerze. Przesyłanie ma własne połączenia z tymi samymi
-serwerami, dwa, jeśli tego nie zmienisz. Linki z menu otwierają się w przeglądarce.
+serwerami, dwa, jeśli tego nie zmienisz. Przy hoście pośrednim każde z tych
+połączeń idzie przez osobne połączenie z tym hostem. Otwarty tunel przekazuje
+to, co programy wyślą na jego port. Linki z menu otwierają się w przeglądarce.
 
 W systemie Windows okno rysuje Microsoft Edge WebView2, część systemu, która
 może wysyłać
@@ -266,6 +304,10 @@ klucz*.
 **Serwer nie szyfruje FTP** — zapytaj jego właściciela o FTPS albo SFTP;
 wiele hostingów ma je pod innym portem lub adresem. *FTP bez szyfrowania* w
 sesji to ostateczność: każdy po drodze może odczytać hasło i pliki.
+
+**Tunel nie otwiera portu** — używa go już inny program tutaj albo, przy
+tunelu zdalnym, na serwerze. Wybierz inny numer. Porty poniżej 1024 często
+wymagają uprawnień administratora.
 
 **tmux albo vim nie kopiuje do mojego schowka** — domyślnie jest to
 wyłączone, bo mógłby to zrobić każdy program na serwerze. Włącz to w
@@ -309,7 +351,7 @@ SSH i FTP w kontenerach. Zobacz [CONTRIBUTING.md](CONTRIBUTING.md).
 - [x] Pliki SFTP w dwóch panelach i obok terminala
 - [x] Silnik przesyłania i kolejka
 - [x] FTP i FTPS
-- [ ] Edycja plików na serwerze, tunele, host pośredni, porównywanie folderów
+- [x] Edycja plików na serwerze, tunele, host pośredni, porównywanie folderów
 - [ ] Import z FileZilli, PuTTY, OpenSSH i MobaXterm
 - [ ] Pierwsze wydanie `v0.1.0`
 

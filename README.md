@@ -24,8 +24,8 @@ transfer queue that keeps going while you work. It needs no installer: its
 window uses the web view the system already has.
 
 > **SondaLink is in early development.** There is no release yet. It
-> saves servers, opens SSH terminals, and manages and transfers files over
-> SFTP, FTPS and FTP. The features below are the plan for version 0.1.0; the
+> saves servers, opens SSH terminals and tunnels, and manages, edits and
+> transfers files over SFTP, FTPS and FTP. The features below are the plan for version 0.1.0; the
 > [Roadmap](#roadmap) shows which parts are done.
 
 ## Features
@@ -39,6 +39,10 @@ Planned for version 0.1.0:
   an SSH agent or a one-time code, also through a jump host.
 - **Files next to the terminal**: the SFTP panel of the same server, or two
   panels, local and remote.
+- **Editing files of the server** in a program of your computer. SondaLink
+  sends them back when you save, and asks if someone else changed them.
+- **Folder comparison** that shows what is missing, newer or different.
+- **Tunnels**: local, remote and SOCKS5, saved with the session.
 - **Transfer queue** that survives a restart: pause, resume and retry, many
   files at once, and no file of yours replaced before its download is
   complete.
@@ -52,7 +56,7 @@ Planned for version 0.1.0:
 
 | Protocol | Status |
 |---|---|
-| SSH (terminal, tunnels) | The terminal works, tunnels are planned for 0.1.0 |
+| SSH (terminal, tunnels) | Works |
 | SFTP | Works |
 | FTPS (explicit and implicit TLS) | Works |
 | FTP | Works, with a warning: the password is not encrypted |
@@ -152,6 +156,33 @@ It opens where it was closed. This section grows with the
     file once it is complete. An upload writes to the file itself, so one
     that is cut off leaves it incomplete until it goes on.
   - Links to folders are not followed.
+- **Editing**: `F4` or *Edit* on a file of the server opens a copy of it in
+  a program of this computer. When you save it there, SondaLink offers to send
+  it; a tick sends that file after every save.
+  - If the file on the server changed since you opened it, SondaLink asks:
+    overwrite it, save yours under a new name, or decide later.
+  - *View → Files open in other programs* lists the copies. Those with changes
+    that were not sent stay on this computer when SondaLink closes; the next
+    time you can open them or show them in their folder.
+  - Documents and images open in their usual program. Everything else,
+    scripts included, opens in the text editor of the system or the one chosen
+    in the settings, and is never run.
+- **Comparing folders** (`Ctrl+Shift+K` in a tab with two panels) marks what
+  is only on one side, newer, older or of another size. *Select missing and
+  newer* prepares it for a transfer. Only the two open folders are compared,
+  not the folders inside them, and not what is in the files.
+- **Tunnels** (`Ctrl+Shift+U`) are saved with their session and stay open
+  until you stop them or quit.
+  - *Local*: a port here leads to a place the server can reach, such as a
+    database that listens only there. *Remote*: a port of the server leads to a
+    place this computer can reach. *SOCKS5*: a proxy for programs here that
+    connects from the server.
+  - They listen on `127.0.0.1`, so nobody else can use them. With another
+    address SondaLink shows a warning. A remote tunnel that others should reach
+    also needs `GatewayPorts` on the server.
+- **Jump host**: choose another saved session in the form of a session, and
+  every connection goes through its server. It can have a jump host of its own.
+  If that session is gone, SondaLink does not connect directly instead.
 - **Copy and paste** with `Ctrl+Shift+C` and `Ctrl+Shift+V` or the right mouse
   button; in a program that uses the mouse, hold `Shift`. SondaLink asks
   before it pastes several lines that the shell would run at once.
@@ -171,8 +202,9 @@ It opens where it was closed. This section grows with the
 - **Export and import** (*File* menu): the settings and sessions in one file,
   without passwords. An import adds its sessions to the ones you have.
 - **Settings** (*File → Settings*): the language, the theme (light, dark or
-  the one of the system), the font and colours of terminals, the number of
-  connections and speed limits of transfers, and every keyboard shortcut. A
+  the one of the system), the text editor, the font and colours of terminals,
+  the number of connections and speed limits of transfers, and every keyboard
+  shortcut. A
   change applies and is saved at once.
 - **Program log** (*Help → Program log*): warnings and errors since the
   start, for bug reports. The log of the run before is kept next to it.
@@ -189,6 +221,9 @@ It opens where it was closed. This section grows with the
 | `Ctrl+Shift+D`, `Ctrl+Shift+O` | Split the terminal, go to the other one |
 | `Ctrl+Shift+E` | Show or hide the files beside the terminal |
 | `Ctrl+Shift+J` | Show or hide the transfer queue |
+| `Ctrl+Shift+K` | Compare the two folders of a files tab |
+| `Ctrl+Shift+U` | Tunnels |
+| `F4` | Edit the selected file of the server |
 | `Ctrl+Shift+B` | Show or hide the side panel |
 | `Ctrl+,` | Settings |
 | `Ctrl+Shift+Q` | Quit |
@@ -211,6 +246,7 @@ On macOS it is `Cmd` instead of `Ctrl`.
 | `queue.json` | Transfers that are not complete: names, folders and servers, without passwords |
 | `queue.lock` | Empty; keeps a second SondaLink from using the same queue |
 | `queue.broken.json` | A queue that could not be read |
+| `edits/` | Copies of the server files that are open in other programs, each in a folder with `edit.json` (where it belongs, without passwords) and an empty `lock`. Copies without unsent changes are removed when SondaLink starts |
 | `window.toml` | Size and position of the window |
 | `sondalink.log`, `sondalink.old.log` | The log of this run and of the one before |
 
@@ -236,7 +272,9 @@ computer:
 SondaLink has no telemetry, no account and no server of its own. It connects
 only to the servers you enter, when you ask it to, and to the SSH agent of
 your computer. Transfers use connections of their own to the same servers, two
-unless you change it. The links in the menu open in your browser.
+unless you change it. With a jump host, each of these connections goes through
+one of its own to that server. An open tunnel passes on what programs send to
+its port. The links in the menu open in your browser.
 
 On Windows the window is drawn by Microsoft Edge WebView2, a part of the
 system that can send
@@ -264,6 +302,10 @@ old key*.
 hosts have one of them under another port or address. *FTP without
 encryption* in the session is the last resort: everyone on the way can read
 the password and the files.
+
+**A tunnel does not open its port** — another program here, or on the server
+for a remote tunnel, uses it already. Choose another number. Ports below 1024
+often need administrator rights.
 
 **tmux or vim does not copy to my clipboard** — that is off by default,
 because any program on the server could do it. Allow it in *Settings →
@@ -307,7 +349,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 - [x] SFTP files in two panels and next to the terminal
 - [x] Transfer engine and queue
 - [x] FTP and FTPS
-- [ ] Editing files on the server, tunnels, jump host, folder comparison
+- [x] Editing files on the server, tunnels, jump host, folder comparison
 - [ ] Import from FileZilla, PuTTY, OpenSSH and MobaXterm
 - [ ] First release `v0.1.0`
 
