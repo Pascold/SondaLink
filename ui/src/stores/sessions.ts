@@ -44,8 +44,10 @@ export function newSession(folder = "") {
       auth: "password",
       keyFile: "",
       savePassword: false,
+      jump: "",
       charset: "utf8",
       bookmarks: [],
+      tunnels: [],
     },
   });
 }
@@ -55,6 +57,10 @@ export function newSession(folder = "") {
 export function duplicateSession(session: Session, name: string) {
   useSessions.setState({ editing: { ...session, id: "", name, savePassword: false } });
 }
+
+/** The sessions that cannot connect without `session`: it is on their
+ *  way. */
+export const through = (sessions: Session[], { id }: Session) => sessions.filter((s) => s.jump === id);
 
 export function deleteSession(session: Session) {
   api.deleteSession(session.id).then(sessionsChanged, fail);

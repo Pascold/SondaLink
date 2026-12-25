@@ -1,15 +1,16 @@
 import { ArrowDownUp, Keyboard, SlidersHorizontal, SquareTerminal } from "lucide-react";
 import { useRef } from "react";
 
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { Language, Theme } from "@/lib/api";
+import { api, type Language, type Theme } from "@/lib/api";
 import { LANGUAGE_NAMES, useI18n } from "@/lib/i18n";
 import { keymapChanges, keymapOf } from "@/lib/keymap";
 import { cn } from "@/lib/utils";
 import { type SettingsPage, useApp } from "@/stores/app";
-import { changeSettings, useSettings } from "@/stores/settings";
+import { changeSettings, setEditor, useSettings } from "@/stores/settings";
 
 import { ShortcutsPage } from "./ShortcutsPage";
 import { TerminalPage } from "./TerminalPage";
@@ -34,7 +35,10 @@ export function SettingsDialog({ dataFolder }: { dataFolder: string | null }) {
   return (
     <Dialog open={page !== null} onOpenChange={(open) => !open && show(null)}>
       <DialogContent
-        className={cn("max-h-[calc(100%-2rem)] grid-cols-[minmax(0,1fr)] overflow-auto", page === "shortcuts" ? "sm:max-w-2xl" : "sm:max-w-md")}
+        className={cn(
+          "max-h-[calc(100%-2rem)] grid-cols-[minmax(0,1fr)] overflow-auto",
+          page === "shortcuts" ? "sm:max-w-2xl" : "sm:max-w-md",
+        )}
         onEscapeKeyDown={(e) => recording.current && e.preventDefault()}
       >
         <DialogHeader>
@@ -106,6 +110,30 @@ export function SettingsDialog({ dataFolder }: { dataFolder: string | null }) {
                 <SelectItem value="light">{t("theme.light")}</SelectItem>
               </SelectContent>
             </Select>
+
+            <Label htmlFor="settings-editor">{t("settings.editor")}</Label>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="selectable min-w-0 flex-1 basis-24 truncate text-sm" title={settings.editor}>
+                {settings.editor.split(/[\\/]/).at(-1) || t("settings.editor_system")}
+              </span>
+              <Button
+                id="settings-editor"
+                size="sm"
+                variant="outline"
+                aria-describedby="settings-editor-hint"
+                onClick={() => setEditor(api.pickEditor())}
+              >
+                {t("settings.editor_pick")}
+              </Button>
+              {settings.editor && (
+                <Button size="sm" variant="ghost" onClick={() => setEditor(api.forgetEditor())}>
+                  {t("settings.editor_forget")}
+                </Button>
+              )}
+            </div>
+            <p id="settings-editor-hint" className="col-start-2 -mt-2 text-xs text-muted-foreground">
+              {t("settings.editor_hint")}
+            </p>
           </div>
         )}
       </DialogContent>

@@ -83,3 +83,9 @@ export const useTabs = create<TabsStore>((set) => ({
       return { active: tabs[(at + by + tabs.length) % tabs.length].id };
     }),
 }));
+
+/** The tab on the screen. */
+export function activeTab(): Tab | undefined {
+  const { tabs, active } = useTabs.getState();
+  return tabs.find((tab) => tab.id === active);
+}

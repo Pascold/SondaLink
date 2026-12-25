@@ -9,11 +9,13 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useI18n } from "@/lib/i18n";
-import { deleteSession, useSessions } from "@/stores/sessions";
+import { deleteSession, through, useSessions } from "@/stores/sessions";
 
 export function DeleteSessionDialog() {
   const { t, tf } = useI18n();
   const session = useSessions((s) => s.deleting);
+  const sessions = useSessions((s) => s.sessions);
+  const others = session ? through(sessions, session).length : 0;
   return (
     <AlertDialog open={session !== null} onOpenChange={(open) => !open && useSessions.setState({ deleting: null })}>
       <AlertDialogContent>
@@ -21,7 +23,9 @@ export function DeleteSessionDialog() {
           <AlertDialogTitle className="wrap-anywhere">
             {tf("session.delete_title", { name: session?.name ?? "" })}
           </AlertDialogTitle>
-          <AlertDialogDescription>{t("session.delete_text")}</AlertDialogDescription>
+          <AlertDialogDescription>
+            {t("session.delete_text")} {others > 0 && tf("session.delete_jump", { count: others })}
+          </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>

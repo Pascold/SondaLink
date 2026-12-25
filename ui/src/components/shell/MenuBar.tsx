@@ -16,11 +16,13 @@ import type { Language, Theme } from "@/lib/api";
 import { LANGUAGE_NAMES, useI18n } from "@/lib/i18n";
 import { useKeysLabels } from "@/lib/keymap";
 import { openOutside, useApp } from "@/stores/app";
+import { useEdits } from "@/stores/edits";
 import { changeSettings, useSettings } from "@/stores/settings";
 import { exportConfig, importConfig, newSession } from "@/stores/sessions";
 import { useTabs } from "@/stores/tabs";
 import { split, toggleFiles, useTerminals } from "@/stores/terminals";
 import { toggleTransfers } from "@/stores/transfers";
+import { showTunnels } from "@/stores/tunnels";
 
 interface Props {
   onCloseTab: () => void;
@@ -50,6 +52,10 @@ export function MenuBar({ onCloseTab, onToggleSidebar, onQuit }: Props) {
           <MenubarItem onSelect={() => newSession()}>
             {t("menu.new_session")}
             <MenubarShortcut>{keys("session.new")}</MenubarShortcut>
+          </MenubarItem>
+          <MenubarItem onSelect={() => showTunnels()}>
+            {t("session.tunnels")}
+            <MenubarShortcut>{keys("tunnels.open")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem onSelect={() => open("start")}>
@@ -85,6 +91,10 @@ export function MenuBar({ onCloseTab, onToggleSidebar, onQuit }: Props) {
           <MenubarItem onSelect={toggleTransfers}>
             {t("transfers.title")}
             <MenubarShortcut>{keys("transfers.toggle")}</MenubarShortcut>
+          </MenubarItem>
+          <MenubarItem onSelect={() => useEdits.setState({ shown: true })}>
+            {t("edits.title")}
+            <MenubarShortcut>{keys("edits.open")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
           <MenubarSub>

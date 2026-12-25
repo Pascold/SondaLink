@@ -23,9 +23,10 @@ export function TerminalDialogs() {
 
   // The window asks before it closes with open terminals or transfers.
   useEffect(() => {
-    const listening = listen<{ terminals: number; transfers: number }>("close-asked", ({ payload }) => {
+    type Open = { terminals: number; transfers: number; tunnels: number; edits: number };
+    const listening = listen<Open>("close-asked", ({ payload: { terminals, ...others } }) => {
       const close = () => void getCurrentWindow().close();
-      useTerminals.setState({ closing: { count: payload.terminals, transfers: payload.transfers, quit: true, close } });
+      useTerminals.setState({ closing: { count: terminals, ...others, quit: true, close } });
     });
     return () => void listening.then((stop) => stop());
   }, []);
@@ -66,10 +67,16 @@ export function TerminalDialogs() {
       >
         <AlertDialogContent onCloseAutoFocus={toTerminal}>
           <AlertDialogHeader>
-            <AlertDialogTitle>{closing?.quit ? t("terminal.quit_title") : tf("terminal.close_title", { count: closing?.count ?? 0 })}</AlertDialogTitle>
+            <AlertDialogTitle>
+              {closing?.quit ? t("terminal.quit_title") : tf("terminal.close_title", { count: closing?.count ?? 0 })}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              {closing !== null && closing.count > 0 && tf(closing.quit ? "terminal.quit_text" : "terminal.close_text", { count: closing.count })}{" "}
-              {closing !== null && closing.transfers > 0 && t("transfers.quit_text")}
+              {closing !== null &&
+                closing.count > 0 &&
+                tf(closing.quit ? "terminal.quit_text" : "terminal.close_text", { count: closing.count })}{" "}
+              {closing !== null && closing.transfers > 0 && t("transfers.quit_text")}{" "}
+              {closing !== null && closing.tunnels > 0 && tf("tunnels.quit_text", { count: closing.tunnels })}{" "}
+              {closing !== null && closing.edits > 0 && tf("edits.quit_text", { count: closing.edits })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

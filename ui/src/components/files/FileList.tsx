@@ -1,5 +1,13 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, ArrowUp, File, FileCog, FileSymlink, Folder, FolderSymlink } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  File,
+  FileCog,
+  FileSymlink,
+  Folder,
+  FolderSymlink,
+} from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, type Ref, useEffect, useImperativeHandle, useRef } from "react";
 
 import {
@@ -54,6 +62,8 @@ interface Props {
   transferLabel: string;
   /** Opening a file copies it. */
   openTransfers: boolean;
+  /** Opens a file in another program; only for those of servers. */
+  onEdit?: (name: string) => void;
 }
 
 /** The columns; the narrow panel beside a terminal shows fewer. */
@@ -66,7 +76,21 @@ const COLUMNS: { key: SortKey; look: string }[] = [
 const [NAME, SIZE, MODIFIED, MODE] = COLUMNS.map((column) => column.look);
 
 /** The entries of a folder. Only the rows that are seen exist. */
-export function FileList({ ref, panel, listing, entries, chosen, selection, onSelect, active, onFilter, onTransfer, transferLabel, openTransfers }: Props) {
+export function FileList({
+  ref,
+  panel,
+  listing,
+  entries,
+  chosen,
+  selection,
+  onSelect,
+  active,
+  onFilter,
+  onTransfer,
+  transferLabel,
+  openTransfers,
+  onEdit,
+}: Props) {
   const { t, language } = useI18n();
   const { id, select } = panel;
   const { path, capabilities } = listing;
@@ -117,7 +141,10 @@ export function FileList({ ref, panel, listing, entries, chosen, selection, onSe
     if (!entry) return;
     const to = entries.indexOf(entry);
     if (extend) {
-      const anchor = Math.max(0, entries.findIndex((e) => e.name === selection.anchor));
+      const anchor = Math.max(
+        0,
+        entries.findIndex((e) => e.name === selection.anchor),
+      );
       onSelect({ path, names: range(anchor, to), cursor: entry.name, anchor: entries[anchor].name });
     } else onSelect(only(entry.name));
     rows.scrollToIndex(to);
@@ -132,6 +159,10 @@ export function FileList({ ref, panel, listing, entries, chosen, selection, onSe
   const open = (entry: Entry | undefined) => {
     if (entry && isFolder(entry)) void goInto(id, entry.name);
     else if (entry && openTransfers) onTransfer?.();
+    else if (entry) edit(entry);
+  };
+  const edit = (entry: Entry | undefined) => {
+    if (entry && !isFolder(entry) && entry.kind !== "other") onEdit?.(entry.name);
   };
   const rename = () => {
     const spot = spotOf(id);
@@ -197,6 +228,7 @@ export function FileList({ ref, panel, listing, entries, chosen, selection, onSe
       else if (key === "Enter") open(entries[at]);
       else if (key === "Backspace") goUp(id);
       else if (key === "F2") rename();
+      else if (key === "F4" && onEdit) edit(chosen.length === 1 ? chosen[0] : undefined);
       else if (key === "F5") refresh(id);
       else if (key === "Delete") remove();
       else if (key === "Escape") onSelect({ ...selection, names: new Set() });
@@ -219,7 +251,8 @@ export function FileList({ ref, panel, listing, entries, chosen, selection, onSe
     } else if (event.button === 0) {
       if (!entry) {
         // Not the scroll bar.
-        if (event.nativeEvent.offsetX < event.currentTarget.clientWidth) onSelect({ ...selection, path, names: new Set() });
+        if (event.nativeEvent.offsetX < event.currentTarget.clientWidth)
+          onSelect({ ...selection, path, names: new Set() });
       } else if (event.shiftKey) move(Number(row), true);
       else if (event.ctrlKey || event.metaKey) toggle(entry.name);
       else {
@@ -337,6 +370,12 @@ export function FileList({ ref, panel, listing, entries, chosen, selection, onSe
               <ContextMenuSeparator />
             </>
           )}
+          {onEdit && chosen.length === 1 && !isFolder(chosen[0]) && chosen[0].kind !== "other" && (
+            <ContextMenuItem onSelect={() => edit(chosen[0])}>
+              {t("files.edit")}
+              <ContextMenuShortcut>F4</ContextMenuShortcut>
+            </ContextMenuItem>
+          )}
           {chosen.length > 0 && (
             <>
               {onTransfer && (
@@ -363,7 +402,9 @@ export function FileList({ ref, panel, listing, entries, chosen, selection, onSe
           )}
           <ContextMenuItem onSelect={() => create("folder")}>{t("files.new_folder")}</ContextMenuItem>
           <ContextMenuItem onSelect={() => create("file")}>{t("files.new_file")}</ContextMenuItem>
-          {capabilities.symlink && <ContextMenuItem onSelect={() => create("link")}>{t("files.new_link")}</ContextMenuItem>}
+          {capabilities.symlink && (
+            <ContextMenuItem onSelect={() => create("link")}>{t("files.new_link")}</ContextMenuItem>
+          )}
           <ContextMenuSeparator />
           <ContextMenuItem onSelect={() => refresh(id)}>
             {t("files.refresh")}

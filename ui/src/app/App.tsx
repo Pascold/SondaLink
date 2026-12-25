@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { usePanelRef } from "react-resizable-panels";
 
 import { DragLabel } from "@/components/files/DragLabel";
+import { EditDialogs } from "@/components/files/EditDialogs";
 import { FilesDialogs } from "@/components/files/FilesDialogs";
 import { FilesTab } from "@/components/files/FilesTab";
 import { ConnectDialog } from "@/components/sessions/ConnectDialog";
@@ -14,6 +15,7 @@ import { ConnectionMark, TerminalTab } from "@/components/terminal/TerminalTab";
 import { TransferBar } from "@/components/transfers/TransferBar";
 import { TransferDialogs } from "@/components/transfers/TransferDialogs";
 import { TransferList } from "@/components/transfers/TransferList";
+import { TunnelsDialog } from "@/components/tunnels/TunnelsDialog";
 import { AboutDialog } from "@/components/shell/AboutDialog";
 import { ErrorBoundary } from "@/components/shell/ErrorBoundary";
 import { LogTab } from "@/components/shell/LogTab";
@@ -34,12 +36,14 @@ import { applyTerminalSettings } from "@/lib/terminal";
 import { applyTheme } from "@/lib/theme";
 import { useApp } from "@/stores/app";
 import { listenToWorker } from "@/stores/connect";
+import { listenToEdits, useEdits } from "@/stores/edits";
 import { loadBookmarks } from "@/stores/files";
 import { loadSessions, newSession } from "@/stores/sessions";
 import { settingsSaved, useSettings } from "@/stores/settings";
 import { type Tab, useTabs } from "@/stores/tabs";
 import { activePane, closeTab, focusOtherPane, split, toggleFiles, useTerminals } from "@/stores/terminals";
 import { listenToTransfers, pauseTransfers, toggleTransfers, useTransfers, whereOf } from "@/stores/transfers";
+import { showTunnels } from "@/stores/tunnels";
 
 const SIDEBAR_KEY = "sondalink.sidebar";
 const QUEUE_KEY = "sondalink.queueHeight";
@@ -135,6 +139,7 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
   useEffect(loadBookmarks, []);
   useEffect(listenToWorker, []);
   useEffect(listenToTransfers, []);
+  useEffect(listenToEdits, []);
   useEffect(listenToDrops, []);
 
   // The queue is below the files, and elsewhere if there is something in
@@ -175,8 +180,10 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
       },
       "terminal.other": focusOtherPane,
       "files.toggle": () => toggleFiles(),
+      "edits.open": () => useEdits.setState({ shown: true }),
       "transfers.toggle": toggleTransfers,
       "transfers.pause": () => pauseTransfers(!useTransfers.getState().summary.paused),
+      "tunnels.open": () => showTunnels(),
       "sidebar.toggle": toggleSidebar,
       "settings.open": () => useApp.setState({ settingsPage: "general" }),
       "log.open": () => open("log"),
@@ -300,7 +307,9 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
       <ConnectDialog />
       <TerminalDialogs />
       <FilesDialogs />
+      <EditDialogs />
       <TransferDialogs />
+      <TunnelsDialog />
       <DragLabel />
       <AboutDialog app={app} />
     </I18nContext.Provider>

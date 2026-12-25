@@ -9,6 +9,7 @@ import {
   type ConnectError,
   type Ended,
   type FormError,
+  type JumpHost,
   type Question,
   type ServerInfo,
   type Session,
@@ -27,11 +28,14 @@ export interface Connection {
   host: string;
   port: number;
   step: "connecting" | "loggingIn";
-  question: { id: number; question: Question } | null;
+  /** `jump` is the server on the way that it is about. */
+  question: { id: number; question: Question; jump: JumpHost | null } | null;
   /** Whether it worked, once that is known. */
   outcome: Outcome | null;
   /** How it ended after it was open. */
   ended: Ended | null;
+  /** What goes on in a tunnel. */
+  tunnel?: { open: number; trouble: ConnectError | null };
 }
 
 interface ConnectStore {
@@ -92,7 +96,7 @@ export function dropConnection(request: number) {
 }
 
 /** Only the questions of these matter; the queue tells the rest. */
-function onBackground(event: Exclude<WorkerEvent, { event: "transfers" }>) {
+function onBackground(event: Exclude<WorkerEvent, { event: "transfers" | "edits" | "passwordSaved" }>) {
   if (event.event === "step") return;
   const { request } = event;
   const connection: Connection = {
@@ -101,7 +105,7 @@ function onBackground(event: Exclude<WorkerEvent, { event: "transfers" }>) {
     host: "",
     port: 0,
     step: "loggingIn",
-    question: event.event === "asked" ? { id: event.id, question: event.question } : null,
+    question: event.event === "asked" ? event : null,
     outcome: null,
     ended: null,
   };
@@ -112,20 +116,22 @@ function onBackground(event: Exclude<WorkerEvent, { event: "transfers" }>) {
 }
 
 function onEvent(event: WorkerEvent) {
-  if (event.event === "transfers") return;
+  if (event.event === "transfers" || event.event === "edits") return;
+  if (event.event === "passwordSaved") return loadSessions();
   if (event.request >= FIRST_BACKGROUND) return onBackground(event);
   const { request } = event;
   switch (event.event) {
     case "step":
       return updateConnection(request, { step: event.step });
     case "asked":
-      return updateConnection(request, { question: { id: event.id, question: event.question } });
+      return updateConnection(request, { question: event });
     case "connected": {
-      if (event.remembered) loadSessions();
       const { result } = event;
       const outcome = "Ok" in result ? { ok: result.Ok } : { error: result.Err };
       return updateConnection(request, { question: null, outcome });
     }
+    case "tunnel":
+      return updateConnection(request, { tunnel: { open: event.open, trouble: event.trouble } });
     case "closed":
       return updateConnection(request, { ended: event.ended });
   }
@@ -200,8 +206,8 @@ export function closeTest() {
   useConnect.setState({ testing: null });
 }
 
-/** Forgets the trusted key of the server, so that `then` asks about the
- *  new one. */
-export function forgetKey({ host, port }: Connection, then: () => void) {
+/** Forgets the trusted key of a server, so that `then` asks about the new
+ *  one. */
+export function forgetKey({ host, port }: Pick<Connection, "host" | "port">, then: () => void) {
   api.forgetHostKey(host, port).then(then, (error) => useApp.setState({ notice: { text: String(error) } }));
 }

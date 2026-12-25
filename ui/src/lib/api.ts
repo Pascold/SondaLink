@@ -14,6 +14,9 @@ export interface Settings {
   shortcuts: Record<string, string>;
   terminal: TerminalSettings;
   transfers: TransferSettings;
+  /** The program for text files, "" for the one of the system. Only a
+   *  dialog of the system changes it. */
+  editor: string;
 }
 
 export interface TransferSettings {
@@ -97,10 +100,36 @@ export interface Session {
   auth: Auth;
   keyFile: string;
   savePassword: boolean;
+  /** The id of the session it goes through, "" for none. */
+  jump: string;
   /** Of file names on an FTP server. */
   charset: Charset;
   /** Folders of the server the user comes back to. */
   bookmarks: string[];
+  tunnels: Tunnel[];
+}
+
+export type TunnelKind = "local" | "remote" | "socks";
+
+/** A saved tunnel: `listen` and `port` are those of this computer, or for
+ *  "remote" of the server; the other side reaches `host` and `hostPort`,
+ *  which "socks" does not have. */
+export interface Tunnel {
+  /** "" until it is saved. */
+  id: string;
+  name: string;
+  kind: TunnelKind;
+  listen: string;
+  port: number;
+  host: string;
+  hostPort: number;
+}
+
+/** The ports as typed. */
+export interface TunnelForm {
+  tunnel: Tunnel;
+  port: string;
+  hostPort: string;
 }
 
 export interface SessionForm {
@@ -184,22 +213,61 @@ export interface ConnectError {
   detail: string;
   cancelled: boolean;
   changedKey: { known: HostKey; shown: HostKey } | null;
+  /** It happened there and not at the server itself. */
+  jump: JumpHost | null;
+}
+
+/** A server on the way to another one. */
+export interface JumpHost {
+  name: string;
+  host: string;
+  port: number;
 }
 
 /** The events of the worker (see `worker.rs` of the core). */
 export type WorkerEvent =
   | { event: "step"; request: number; step: "connecting" | "loggingIn" }
-  | { event: "asked"; request: number; id: number; question: Question }
-  | {
-      event: "connected";
-      request: number;
-      session: string;
-      result: { Ok: ServerInfo } | { Err: ConnectError };
-      remembered: boolean;
-    }
-  /** An open terminal ended by itself, or files lost their connection. */
+  | { event: "asked"; request: number; id: number; question: Question; jump: JumpHost | null }
+  /** The session has a saved password now. */
+  | { event: "passwordSaved"; session: string }
+  | { event: "connected"; request: number; result: { Ok: ServerInfo } | { Err: ConnectError } }
+  /** An open tunnel: the connections in it, and why the last one did not
+   *  get through. */
+  | { event: "tunnel"; request: number; open: number; trouble: ConnectError | null }
+  /** An open terminal ended by itself, or files or a tunnel lost their
+   *  connection. */
   | { event: "closed"; request: number; ended: Ended }
-  | ({ event: "transfers" } & Summary);
+  | ({ event: "transfers" } & Summary)
+  | { event: "edits"; list: Edited[] };
+
+/** What to do about a file that is not the same on the server any more:
+ *  "beside" gives the own one a new name. */
+export type EditChoice = "overwrite" | "beside";
+
+/** A file of a server that is open in another program. */
+export type Edited = {
+  id: number;
+  name: string;
+  /** Its folder on the server. */
+  folder: string;
+  /** The name of the session. */
+  server: string;
+  /** Goes up with every time it was saved. */
+  change: number;
+  /** Changes are sent without a question. */
+  always: boolean;
+  /** Bytes on their way, and all of them. */
+  done: number;
+  size: number | null;
+  /** Why no program shows it. */
+  notShown: string | null;
+} & (
+  | { state: "opening" | "open" | "changed" | "sending" }
+  /** From an earlier run, with changes that were not sent. */
+  | { state: "kept" }
+  | { state: "clash"; clash: "changed" | "gone" | "unsure" }
+  | { state: "notOpened" | "notSent"; error: FileError }
+);
 
 /** How a terminal ended. */
 export type Ended = { kind: "exited"; status: number | null } | { kind: "lost"; error: ConnectError };
@@ -427,6 +495,23 @@ export const api = {
   changeTransfers: (ids: number[], change: Change) => invoke<void>("change_transfers", { ids, change }),
   answerTransfer: (id: number, decision: Decision, forAll: boolean) =>
     invoke<void>("answer_transfer", { id, decision, forAll }),
+  editFile: (request: number, folder: string, name: string) => invoke<void>("edit_file", { request, folder, name }),
+  edits: () => invoke<Edited[]>("edits"),
+  showEdit: (id: number) => invoke<void>("show_edit", { id }),
+  revealEdit: (id: number) => invoke<void>("reveal_edit", { id }),
+  sendEdit: (id: number, choice: EditChoice | null, always: boolean) =>
+    invoke<void>("send_edit", { id, choice, always }),
+  askEdit: (id: number) => invoke<void>("ask_edit", { id }),
+  /** False if there are unsent changes and `discard` is not set. */
+  closeEdit: (id: number, discard: boolean) => invoke<boolean>("close_edit", { id, discard }),
+  /** Both resolve to the editor that is set then. */
+  pickEditor: () => invoke<string>("pick_editor"),
+  forgetEditor: () => invoke<string>("forget_editor"),
+  /** One without an id is new. */
+  saveTunnel: (session: string, form: TunnelForm) => invoke<Session[]>("save_tunnel", { session, form }),
+  deleteTunnel: (session: string, id: string) => invoke<Session[]>("delete_tunnel", { session, id }),
+  /** `cancel` closes it. */
+  openTunnel: (request: number, session: string, id: string) => invoke<void>("open_tunnel", { request, session, id }),
   /** The bookmarks of this computer. */
   bookmarks: () => invoke<string[]>("bookmarks"),
   /** Those of a session, or for `null` those of this computer. */

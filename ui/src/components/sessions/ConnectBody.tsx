@@ -1,11 +1,11 @@
-import { CircleCheck, CircleX, Loader2, LockOpen, ShieldAlert } from "lucide-react";
+import { CircleCheck, CircleX, Loader2, LockOpen, ShieldAlert, Waypoints } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { ConnectError, HostKey, Question, ServerInfo } from "@/lib/api";
+import type { ConnectError, HostKey, JumpHost, Question, ServerInfo } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { answer, type Connection, forgetKey } from "@/stores/connect";
 
@@ -22,7 +22,12 @@ export function ConnectBody({ connection, onClose, onRetry }: Props) {
   const { t } = useI18n();
   const { question, outcome, step } = connection;
   if (question)
-    return <QuestionForm key={question.id} connection={connection} question={question.question} onClose={onClose} />;
+    return (
+      <>
+        {question.jump && <AtJump jump={question.jump} />}
+        <QuestionForm key={question.id} connection={connection} question={question.question} onClose={onClose} />
+      </>
+    );
   if (outcome) {
     if ("ok" in outcome) return <Success server={outcome.ok} onClose={onClose} />;
     return <Failure connection={connection} error={outcome.error} onClose={onClose} onRetry={onRetry} />;
@@ -39,6 +44,17 @@ export function ConnectBody({ connection, onClose, onRetry }: Props) {
         </Button>
       </Buttons>
     </>
+  );
+}
+
+/** What follows is about this server and not about the one at the end. */
+function AtJump({ jump }: { jump: JumpHost }) {
+  const { tf } = useI18n();
+  return (
+    <p className="flex items-center gap-2 text-xs wrap-anywhere text-muted-foreground">
+      <Waypoints className="size-4 shrink-0" />
+      <span className="min-w-0">{tf("connect.at_jump", { name: jump.name })}</span>
+    </p>
   );
 }
 
@@ -101,7 +117,7 @@ function Success({ server, onClose }: { server: ServerInfo; onClose: () => void 
 }
 
 /** The raw message of a server or a library. */
-function Details({ text }: { text: string }) {
+export function Details({ text }: { text: string }) {
   const { t } = useI18n();
   return (
     <details className="text-xs text-muted-foreground">
@@ -116,6 +132,7 @@ function Failure({ connection, error, onClose, onRetry }: Props & { error: Conne
   const Icon = error.changedKey ? ShieldAlert : CircleX;
   return (
     <>
+      {error.jump && <AtJump jump={error.jump} />}
       <p className="text-sm selectable flex gap-2 wrap-anywhere text-foreground" role="alert">
         <Icon className="size-5 shrink-0 text-destructive" />
         <span className="min-w-0">{tf(error.key, error.args)}</span>
@@ -130,7 +147,11 @@ function Failure({ connection, error, onClose, onRetry }: Props & { error: Conne
       {error.detail && !error.changedKey && <Details text={error.detail} />}
       <Buttons>
         {error.changedKey ? (
-          <Button variant="destructive" className="mr-auto" onClick={() => forgetKey(connection, onRetry)}>
+          <Button
+            variant="destructive"
+            className="mr-auto"
+            onClick={() => forgetKey(error.jump ?? connection, onRetry)}
+          >
             {t("connect.forget_key")}
           </Button>
         ) : (

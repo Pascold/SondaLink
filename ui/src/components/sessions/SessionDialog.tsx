@@ -15,6 +15,8 @@ import { PORTS, sessionsChanged, useSessions } from "@/stores/sessions";
 const AUTHS = ["password", "key", "agent", "interactive"] as const;
 const PROTOCOLS = Object.keys(PORTS) as Protocol[];
 const CHARSETS: Charset[] = ["utf8", "windows-1250", "iso-8859-2"];
+/** No jump host; an id is never this. */
+const DIRECT = "-";
 const close = () => useSessions.setState({ editing: null });
 
 /** The form of a new or saved session. */
@@ -50,6 +52,7 @@ function Form({ initial }: { initial: Session }) {
   const hasSecret = auth === "password" || auth === "key";
   const saved = initial.savePassword && initial.auth === auth;
   const folders = [...new Set(sessions.map((s) => s.folder).filter(Boolean))].sort();
+  const jumps = sessions.filter((s) => s.protocol === "ssh" && s.id !== session.id && s.jump !== (session.id || null));
   const form: SessionForm = { session, port, password: hasSecret ? password : "" };
   const problem = (key: string) => error?.kind === "invalid" && error.problems.includes(key);
 
@@ -217,6 +220,23 @@ function Form({ initial }: { initial: Session }) {
                 {t("session.save_password")}
               </label>
             </>
+          ))}
+        {!isFtp &&
+          jumps.length > 0 &&
+          field("jump", "session.jump", null, (id) => (
+            <Select value={session.jump || DIRECT} onValueChange={(jump) => set({ jump: jump === DIRECT ? "" : jump })}>
+              <SelectTrigger id={id} className="w-full min-w-0">
+                <SelectValue placeholder={t("session.jump_gone")} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={DIRECT}>{t("session.jump_none")}</SelectItem>
+                {jumps.map(({ id, name }) => (
+                  <SelectItem key={id} value={id}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           ))}
         {isFtp &&
           field("charset", "session.charset", null, (id) =>

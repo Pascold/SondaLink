@@ -1,13 +1,44 @@
-import { CircleAlert, Info, LockOpen, Plug, PlugZap, X } from "lucide-react";
+import { CircleAlert, Info, LockOpen, Plug, PlugZap, SquarePen, Waypoints, X } from "lucide-react";
 
 import type { AppInfo } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useApp } from "@/stores/app";
 import { useConnect } from "@/stores/connect";
+import { isUnsent, useEdits } from "@/stores/edits";
 import { useFiles } from "@/stores/files";
 import { useTabs } from "@/stores/tabs";
 import { useTerminals } from "@/stores/terminals";
+import { showTunnels, useOpenTunnels } from "@/stores/tunnels";
+
+/** How many tunnels are open; it takes the user to them. */
+function TunnelsButton() {
+  const { tf } = useI18n();
+  const count = useOpenTunnels();
+  if (count === 0) return null;
+  return (
+    <button type="button" onClick={() => showTunnels()} className={BUTTON}>
+      <Waypoints className="size-3.5 text-success" />
+      {tf("tunnels.open_count", { count })}
+    </button>
+  );
+}
+
+const BUTTON = "flex shrink-0 items-center gap-1.5 rounded-sm px-1 hover:bg-accent hover:text-foreground";
+
+/** Files that are open in other programs, first of all unsent ones. */
+function EditsButton() {
+  const { tf } = useI18n();
+  const list = useEdits((s) => s.list);
+  const unsent = list.filter(isUnsent).length;
+  if (list.length === 0) return null;
+  return (
+    <button type="button" onClick={() => useEdits.setState({ shown: true })} className={BUTTON}>
+      <SquarePen className={cn("size-3.5", unsent > 0 && "text-warning")} />
+      {unsent > 0 ? tf("edits.unsent_count", { count: unsent }) : tf("edits.count", { count: list.length })}
+    </button>
+  );
+}
 
 /** The bar at the bottom: the connection, a message if there is one, and
  *  the version. */
@@ -61,7 +92,10 @@ export function StatusBar({ app }: { app: AppInfo }) {
           </button>
         </span>
       )}
-      <span className="ml-auto shrink-0 tabular-nums">
+      <span className="ml-auto" />
+      <EditsButton />
+      <TunnelsButton />
+      <span className="shrink-0 tabular-nums">
         {app.name} v{app.version}
       </span>
     </footer>

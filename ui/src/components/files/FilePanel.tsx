@@ -1,4 +1,22 @@
-import { ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpFromLine, CircleX, Eye, FolderPlus, House, MoreHorizontal, Plus, RotateCw, Star, StarOff, TerminalSquare, Unplug, X } from "lucide-react";
+import {
+  ArrowDownToLine,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  ArrowUpFromLine,
+  CircleX,
+  Eye,
+  FolderPlus,
+  House,
+  MoreHorizontal,
+  Plus,
+  RotateCw,
+  Star,
+  StarOff,
+  TerminalSquare,
+  Unplug,
+  X,
+} from "lucide-react";
 import { type ComponentProps, type ReactNode, useMemo, useRef, useState } from "react";
 
 import { ConnectBody } from "@/components/sessions/ConnectBody";
@@ -33,6 +51,7 @@ import {
   spotOf,
   useFiles,
 } from "@/stores/files";
+import { editFile } from "@/stores/edits";
 import { useSessions } from "@/stores/sessions";
 import { useTerminals } from "@/stores/terminals";
 import { downloadTo, sendFiles, uploadFrom } from "@/stores/transfers";
@@ -109,8 +128,17 @@ function Shown({ id, title, other, pane, onClose, panel }: Props & { panel: Pane
       className="@container flex h-full min-h-0 min-w-0 flex-col bg-background"
     >
       {title && <h2 className="truncate border-b bg-sidebar px-2.5 py-1 text-xs font-medium">{title}</h2>}
-      <div role="toolbar" aria-label={t("files.toolbar")} className="flex shrink-0 flex-wrap items-center gap-0.5 border-b px-1 py-0.5">
-        <Tool label={t("files.back")} disabled={!ready || panel.at < 1} onClick={() => goThrough(id, -1)} icon={<ArrowLeft />} />
+      <div
+        role="toolbar"
+        aria-label={t("files.toolbar")}
+        className="flex shrink-0 flex-wrap items-center gap-0.5 border-b px-1 py-0.5"
+      >
+        <Tool
+          label={t("files.back")}
+          disabled={!ready || panel.at < 1}
+          onClick={() => goThrough(id, -1)}
+          icon={<ArrowLeft />}
+        />
         <Tool
           label={t("files.forward")}
           disabled={!ready || panel.at >= panel.history.length - 1}
@@ -123,14 +151,21 @@ function Shown({ id, title, other, pane, onClose, panel }: Props & { panel: Pane
           onClick={() => goUp(id)}
           icon={<ArrowUp />}
         />
-        <Tool label={t("files.home")} disabled={!!waiting || !!ended} onClick={() => void goTo(id, "")} icon={<House />} />
+        <Tool
+          label={t("files.home")}
+          disabled={!!waiting || !!ended}
+          onClick={() => void goTo(id, "")}
+          icon={<House />}
+        />
         <Tool
           label={t("files.refresh")}
           disabled={!ready}
           onClick={() => refresh(id)}
           icon={<RotateCw className={cn(loading && "animate-spin")} />}
         />
-        {pane && <Tool label={t("files.to_terminal")} disabled={!ready} onClick={goToTerminal} icon={<TerminalSquare />} />}
+        {pane && (
+          <Tool label={t("files.to_terminal")} disabled={!ready} onClick={goToTerminal} icon={<TerminalSquare />} />
+        )}
         <span className="ml-auto" />
         {transfer && (
           <Tool
@@ -160,7 +195,9 @@ function Shown({ id, title, other, pane, onClose, panel }: Props & { panel: Pane
                   <ArrowUpFromLine />
                   {t("transfers.upload_files")}
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => uploadFrom(id, true)}>{t("transfers.upload_folders")}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => uploadFrom(id, true)}>
+                  {t("transfers.upload_folders")}
+                </DropdownMenuItem>
               </>
             )}
           </DropdownMenuContent>
@@ -187,7 +224,12 @@ function Shown({ id, title, other, pane, onClose, panel }: Props & { panel: Pane
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <PathBar listing={listing} disabled={!ready} onOpen={(path) => void goExact(id, path)} onType={(text) => void goTo(id, text)} />
+      <PathBar
+        listing={listing}
+        disabled={!ready}
+        onOpen={(path) => void goExact(id, path)}
+        onType={(text) => void goTo(id, text)}
+      />
       {error && !ended && (
         <div role="alert" className="flex shrink-0 items-start gap-2 border-b bg-destructive/10 px-2.5 py-1.5 text-xs">
           <CircleX className="mt-0.5 size-3.5 shrink-0 text-destructive" />
@@ -211,7 +253,13 @@ function Shown({ id, title, other, pane, onClose, panel }: Props & { panel: Pane
           </button>
         </div>
       )}
-      <div className={cn("relative min-h-0 flex-1", dropHere && "after:pointer-events-none after:absolute after:inset-0 after:border-2 after:border-primary after:bg-primary/5")}>
+      <div
+        className={cn(
+          "relative min-h-0 flex-1",
+          dropHere &&
+            "after:pointer-events-none after:absolute after:inset-0 after:border-2 after:border-primary after:bg-primary/5",
+        )}
+      >
         {listing && (
           <FileList
             ref={list}
@@ -226,6 +274,7 @@ function Shown({ id, title, other, pane, onClose, panel }: Props & { panel: Pane
             onTransfer={transfer}
             transferLabel={transferLabel}
             openTransfers={other !== undefined}
+            onEdit={remote ? (name) => editFile(id, name) : undefined}
           />
         )}
         {listing && !loading && entries.length === 0 && (
@@ -234,19 +283,29 @@ function Shown({ id, title, other, pane, onClose, panel }: Props & { panel: Pane
           </p>
         )}
         {waiting && (
-          <div className={cn("absolute inset-0 z-20 grid overflow-auto p-3", listing ? "bg-background/60" : "bg-background")}>
+          <div
+            className={cn(
+              "absolute inset-0 z-20 grid overflow-auto p-3",
+              listing ? "bg-background/60" : "bg-background",
+            )}
+          >
             <section
               aria-label={tf("connect.title", { name: connection.name })}
               className="m-auto grid w-full max-w-md gap-4 rounded-lg border bg-card p-4 shadow-sm"
             >
-              <h3 className="text-sm leading-snug font-semibold wrap-anywhere">{tf("connect.title", { name: connection.name })}</h3>
+              <h3 className="text-sm leading-snug font-semibold wrap-anywhere">
+                {tf("connect.title", { name: connection.name })}
+              </h3>
               <ConnectBody connection={connection} onClose={onClose} onRetry={reconnect} />
             </section>
           </div>
         )}
       </div>
       {ended ? (
-        <div role="status" className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-sidebar px-2.5 py-1.5 text-xs">
+        <div
+          role="status"
+          className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-sidebar px-2.5 py-1.5 text-xs"
+        >
           <Unplug className="size-4 shrink-0 text-destructive" />
           <span className="min-w-0 flex-1 basis-32" title={ended.kind === "lost" ? ended.error.detail : undefined}>
             {t("terminal.lost")}
@@ -318,11 +377,19 @@ function Bookmarks({ panel, disabled }: { panel: Panel; disabled: boolean }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Tool label={t("files.bookmarks")} disabled={disabled} icon={<Star className={cn(marked && "fill-warning text-warning")} />} />
+        <Tool
+          label={t("files.bookmarks")}
+          disabled={disabled}
+          icon={<Star className={cn(marked && "fill-warning text-warning")} />}
+        />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {bookmarks.map((bookmark) => (
-          <DropdownMenuItem key={bookmark} title={shownName(bookmark)} onSelect={() => void goExact(panel.id, bookmark)}>
+          <DropdownMenuItem
+            key={bookmark}
+            title={shownName(bookmark)}
+            onSelect={() => void goExact(panel.id, bookmark)}
+          >
             <Star />
             <span className="truncate">{shownName(bookmark)}</span>
           </DropdownMenuItem>

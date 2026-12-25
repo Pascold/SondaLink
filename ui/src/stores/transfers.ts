@@ -8,7 +8,7 @@ import { api, type Change, type Decision, type QueueTab, type Summary, type Work
 
 import { fileNotice, useApp } from "./app";
 import { diskOf, panelOf, refreshTouched, spotOf } from "./files";
-import { useTabs } from "./tabs";
+import { activeTab } from "./tabs";
 
 const NOTHING: Summary = {
   version: 0,
@@ -65,10 +65,7 @@ export const useTransfers = create<TransfersStore>(() => ({
   removing: null,
 }));
 
-const activeKind = () => {
-  const { tabs, active } = useTabs.getState();
-  return tabs.find((tab) => tab.id === active)?.kind;
-};
+const activeKind = () => activeTab()?.kind;
 
 export const whereOf = (kind: string | undefined): Where => (kind === "files" ? "files" : "other");
 
@@ -110,7 +107,9 @@ const run = (work: Promise<unknown>) => void work.catch((error) => useApp.setSta
 
 /** The sizes a panel shows; many small files go at once. */
 function sizesOf(id: string, names: string[]): (number | null)[] {
-  const sizes = new Map(panelOf(id)?.listing?.entries.map(({ name, kind, size }) => [name, kind === "file" ? size : null]));
+  const sizes = new Map(
+    panelOf(id)?.listing?.entries.map(({ name, kind, size }) => [name, kind === "file" ? size : null]),
+  );
   return names.map((name) => sizes.get(name) ?? null);
 }
 

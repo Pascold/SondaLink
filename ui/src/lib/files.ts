@@ -5,7 +5,10 @@ import type { Entry, Language } from "./api";
  *  could disguise a name, become a sign. */
 export function shownName(name: string): string {
   // eslint-disable-next-line no-control-regex
-  return name.replace(/[\u{10FF00}-\u{10FFFF}\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/gu, "\u{FFFD}");
+  return name.replace(
+    /[\u{10FF00}-\u{10FFFF}\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/gu,
+    "\u{FFFD}",
+  );
 }
 
 export const isFolder = (entry: Entry) => entry.kind === "folder" || entry.toFolder;

@@ -24,7 +24,14 @@ interface SettingsStore {
 }
 
 export const useSettings = create<SettingsStore>(() => ({
-  settings: { language: null, theme: "system", shortcuts: {}, terminal: DEFAULT_TERMINAL, transfers: DEFAULT_TRANSFERS },
+  settings: {
+    language: null,
+    theme: "system",
+    shortcuts: {},
+    terminal: DEFAULT_TERMINAL,
+    transfers: DEFAULT_TRANSFERS,
+    editor: "",
+  },
   i18n: makeI18n("en", {}),
 }));
 
@@ -49,6 +56,14 @@ export function changeSettings(change: Partial<Settings>) {
       (error) => useApp.setState({ notice: { text: String(error) } }),
     );
   }
+}
+
+/** Takes the editor a command resolved to. */
+export function setEditor(work: Promise<string>) {
+  work.then(
+    (editor) => useSettings.setState(({ settings }) => ({ settings: { ...settings, editor } })),
+    (error) => useApp.setState({ notice: { text: String(error) } }),
+  );
 }
 
 /** Waits until every change is saved, before the window closes. */

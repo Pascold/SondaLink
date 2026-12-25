@@ -45,7 +45,14 @@ interface TerminalsStore {
   /** A link the mouse is over. */
   link: { pane: string; url: string } | null;
   /** Open connections about to be closed, and what does it. */
-  closing: { count: number; transfers: number; quit: boolean; close: () => void } | null;
+  closing: {
+    count: number;
+    transfers: number;
+    tunnels: number;
+    edits: number;
+    quit: boolean;
+    close: () => void;
+  } | null;
 }
 
 export const useTerminals = create<TerminalsStore>(() => ({
@@ -101,7 +108,7 @@ function connect(id: string, place: Place) {
   const output = new Channel<ArrayBuffer>();
   output.onmessage = (data) => view.write(request, data);
   api.openTerminal(request, place, view.size(), output).catch((message) => {
-    const error = { key: String(message), args: {}, detail: "", cancelled: false, changedKey: null };
+    const error = { key: String(message), args: {}, detail: "", cancelled: false, changedKey: null, jump: null };
     updateConnection(request, { outcome: { error } });
   });
   // The password from an address is for the first login only.
@@ -189,7 +196,7 @@ function askToClose(panes: string[], close: () => void) {
     return pane && isOpen(pane);
   }).length;
   if (count === 0) close();
-  else useTerminals.setState({ closing: { count, transfers: 0, quit: false, close } });
+  else useTerminals.setState({ closing: { count, transfers: 0, tunnels: 0, edits: 0, quit: false, close } });
 }
 
 export function closeTab(id: string) {

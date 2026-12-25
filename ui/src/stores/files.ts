@@ -101,7 +101,12 @@ function loadLook(): Pick<FilesStore, "sort" | "hidden" | "beside"> {
   return look;
 }
 
-export const useFiles = create<FilesStore>(() => ({ panels: {}, dialog: null, bookmarks: [], ...loadLook() }));
+export const useFiles = create<FilesStore>(() => ({
+  panels: {},
+  dialog: null,
+  bookmarks: [],
+  ...loadLook(),
+}));
 
 export function changeLook(change: Partial<Pick<FilesStore, "sort" | "hidden" | "beside">>) {
   useFiles.setState(change);
@@ -203,7 +208,9 @@ const CALM = 2000;
  *  now and then only. */
 export function refreshTouched(folders: { direction: "upload" | "download"; folder: string }[]) {
   for (const { id, remote, listing } of Object.values(useFiles.getState().panels)) {
-    const here = folders.some(({ direction, folder }) => (direction === "upload") === !!remote && folder === listing?.path);
+    const here = folders.some(
+      ({ direction, folder }) => (direction === "upload") === !!remote && folder === listing?.path,
+    );
     if (!here || touched.has(id)) continue;
     touched.set(
       id,
@@ -242,7 +249,7 @@ function connect(id: string, place: Place) {
   if (!remote) return;
   const { request } = remote;
   api.openFiles(request, place).catch((message) => {
-    const error = { key: String(message), args: {}, detail: "", cancelled: false, changedKey: null };
+    const error = { key: String(message), args: {}, detail: "", cancelled: false, changedKey: null, jump: null };
     updateConnection(request, { outcome: { error } });
   });
   // The password from an address is for the first login only.
