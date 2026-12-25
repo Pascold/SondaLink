@@ -17,6 +17,7 @@ use crate::connect::{
     Answer, ConnectError, Connector, Context, ErrorKind, JumpHost, Login, Question, ServerInfo,
     Step, Typed, User,
 };
+use crate::edit::{Edited, Editing, Show};
 use crate::files::RemoteFs;
 use crate::secrets::SecretStore;
 use crate::session::{Protocol, Session, Tunnel};
@@ -70,6 +71,10 @@ pub enum Event {
     },
     /// The transfers moved on.
     Transfers(Box<crate::transfer::Summary>),
+    /// All files that are open in other programs.
+    Edits {
+        list: Vec<Edited>,
+    },
 }
 
 type Listener = Arc<dyn Fn(Event) + Send + Sync>;
@@ -635,6 +640,27 @@ impl Worker {
         settings: TransferConfig,
     ) -> std::io::Result<Transfers> {
         Transfers::start(self.shared.clone(), file, settings)
+    }
+
+    /// Starts to look after files that are open in other programs, see
+    /// [`Editing`]. Their copies are kept in `root`.
+    pub fn editing(&self, root: Option<PathBuf>, show: Show) -> Option<Editing> {
+        let runtime = self.runtime.as_ref()?.handle().clone();
+        let (files, window) = (self.shared.clone(), self.shared.clone());
+        let find = move |session: &Session| {
+            let state = files.state();
+            let mut open = state.files.values();
+            let found = open.find(|files| files.link.session.same_login(session));
+            found.map(|files| files.fs.clone())
+        };
+        let tell = move |list| window.tell_event(Event::Edits { list });
+        Some(Editing::start(
+            root,
+            runtime,
+            Box::new(find),
+            show,
+            Box::new(tell),
+        ))
     }
 
     /// The files `request` opened, while they are there.

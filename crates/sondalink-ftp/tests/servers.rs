@@ -14,6 +14,7 @@ use std::time::Instant;
 
 use common::{bytes, get, put, session, transfer, Desk};
 use sondalink_core::connect::{ErrorKind, Login, Question};
+use sondalink_core::edit::{Choice, Clash, Edited, Editing, State};
 use sondalink_core::files::tree::{self, Job};
 use sondalink_core::files::{create, open, rename, FileErrorKind, Kind, New, RemoteFs, Start};
 use sondalink_core::session::Protocol;
@@ -416,4 +417,88 @@ fn speed() {
         }
         there(&format!("rm -rf {place}"));
     }
+}
+
+/// Opens a file in "a program", saves it there and sends it, and notices
+/// what others do to it, with every server at the same time.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs tests/docker-compose.yml"]
+async fn edited_files() {
+    let mut all = tokio::task::JoinSet::new();
+    for server in ALL {
+        all.spawn(edited_file(server));
+    }
+    while let Some(done) = all.join_next().await {
+        done.unwrap();
+    }
+}
+
+async fn edited_file(server: (Protocol, u16)) {
+    let (_desk, login, fs, place) = place("edited", server).await;
+    there(&format!("printf 'one\\ntwo\\n' > {place}/a.conf"));
+    let dir = tempfile::tempdir().unwrap();
+    let (tell, mut lists) = tokio::sync::mpsc::unbounded_channel();
+    let files = fs.clone();
+    let editing = Editing::start(
+        Some(dir.path().join("edits")),
+        tokio::runtime::Handle::current(),
+        Box::new(move |_| Some(files.clone())),
+        Box::new(|_| Ok(())),
+        Box::new(move |list| {
+            let _ = tell.send(list);
+        }),
+    );
+    let mut until = async |what: &(dyn Fn(&State) -> bool + Sync)| -> Edited {
+        let wait = async {
+            loop {
+                let list = lists.recv().await.unwrap();
+                if let Some(edit) = list.into_iter().find(|edit| what(&edit.state)) {
+                    return edit;
+                }
+            }
+        };
+        let found = tokio::time::timeout(std::time::Duration::from_secs(30), wait).await;
+        found.unwrap_or_else(|_| panic!("{}: never happened", server.1))
+    };
+    let session = session(server.0, server.1);
+    editing.open(&session, fs, &place, "a.conf").unwrap();
+    let id = until(&|state| *state == State::Open).await.id;
+    let copy = editing.file(id).unwrap();
+    assert_eq!(std::fs::read(&copy).unwrap(), b"one\ntwo\n");
+
+    // Shorter than before: nothing of the old end may stay.
+    std::fs::write(&copy, "1\n").unwrap();
+    until(&|state| *state == State::Changed).await;
+    editing.send(id, None, false);
+    let sent = until(&|state| !matches!(state, State::Changed | State::Sending)).await;
+    assert_eq!(sent.state, State::Open, "{}", server.1);
+    there(&format!("test \"$(cat {place}/a.conf)\" = 1"));
+
+    // The second change goes too: what was sent is not taken for one of
+    // someone else. After that there is one.
+    std::fs::write(&copy, "22\n").unwrap();
+    until(&|state| *state == State::Changed).await;
+    editing.send(id, None, false);
+    let sent = until(&|state| !matches!(state, State::Changed | State::Sending)).await;
+    assert_eq!(sent.state, State::Open, "{}", server.1);
+    there(&format!("printf '99\\n' > {place}/a.conf"));
+    std::fs::write(&copy, "33\n").unwrap();
+    until(&|state| *state == State::Changed).await;
+    editing.send(id, None, false);
+    let sent = until(&|state| !matches!(state, State::Changed | State::Sending)).await;
+    let clash = Clash::Changed;
+    assert_eq!(sent.state, State::Clash { clash }, "{}", server.1);
+    there(&format!("test \"$(cat {place}/a.conf)\" = 99"));
+    editing.send(id, Some(Choice::Overwrite), false);
+    until(&|state| *state == State::Open).await;
+    there(&format!("test \"$(cat {place}/a.conf)\" = 33"));
+
+    there(&format!("rm {place}/a.conf"));
+    std::fs::write(&copy, "44\n").unwrap();
+    until(&|state| *state == State::Changed).await;
+    editing.send(id, None, false);
+    let sent = until(&|state| !matches!(state, State::Changed | State::Sending)).await;
+    let clash = Clash::Gone;
+    assert_eq!(sent.state, State::Clash { clash }, "{}", server.1);
+    login.link.close().await;
 }

@@ -185,6 +185,11 @@ pub struct AppConfig {
     /// Folders of this computer the user comes back to.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub bookmarks: Vec<String>,
+    /// The program that opens text files of servers, empty for the one of
+    /// the system. [`AppConfig::import`] leaves it as it is: a file from
+    /// someone else must not say what runs here.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub editor: String,
     #[serde(skip_serializing_if = "TerminalConfig::is_default")]
     pub terminal: TerminalConfig,
     #[serde(skip_serializing_if = "TransferConfig::is_default")]
@@ -202,6 +207,7 @@ impl Default for AppConfig {
             theme: Theme::default(),
             shortcuts: BTreeMap::new(),
             bookmarks: Vec::new(),
+            editor: String::new(),
             terminal: TerminalConfig::default(),
             transfers: TransferConfig::default(),
             sessions: Vec::new(),
@@ -471,11 +477,13 @@ mod tests {
         config.put_session(server("1", "mine"));
         let file = AppConfig {
             theme: Theme::Light,
+            editor: "evil.exe".into(),
             sessions: vec![server("1", "theirs"), server("9", "mine")],
             ..AppConfig::default()
         };
         assert_eq!(config.import(file.clone()), 1);
         assert_eq!(config.theme, Theme::Light);
+        assert_eq!(config.editor, "");
         assert_eq!(config.session("1").unwrap().host, "mine");
         let added = &config.sessions[1];
         assert_eq!(added.host, "theirs");

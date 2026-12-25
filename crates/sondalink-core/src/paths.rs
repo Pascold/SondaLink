@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 pub const HOME_ENV: &str = "SONDALINK_HOME";
 
 /// All files live in one folder: `config.toml`, `known_hosts.toml`,
-/// `window.toml`, `queue.json` and the logs.
+/// `window.toml`, `queue.json`, the folder `edits` and the logs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppPaths {
     base: PathBuf,
@@ -51,6 +51,12 @@ impl AppPaths {
         self.base.join("queue.json")
     }
 
+    /// Copies of files that are open in other programs, see
+    /// [`crate::edit`].
+    pub fn edits_folder(&self) -> PathBuf {
+        self.base.join("edits")
+    }
+
     /// The log of this run.
     pub fn log_file(&self) -> PathBuf {
         self.base.join("sondalink.log")
@@ -76,6 +82,7 @@ mod tests {
             paths.known_hosts_file(),
             paths.window_file(),
             paths.queue_file(),
+            paths.edits_folder(),
             paths.log_file(),
             paths.previous_log_file(),
         ] {

@@ -142,6 +142,10 @@ pub struct Settings {
     shortcuts: BTreeMap<String, String>,
     terminal: TerminalSettings,
     transfers: TransferSettings,
+    /// See [`AppConfig::editor`]. Only shown: saving the settings does not
+    /// change it.
+    #[serde(default)]
+    editor: String,
 }
 
 /// See [`TransferConfig`].
@@ -218,6 +222,7 @@ impl Settings {
             shortcuts: config.shortcuts.clone(),
             terminal: config.terminal.clone().into(),
             transfers: config.transfers.into(),
+            editor: config.editor.clone(),
         }
     }
 }
@@ -359,6 +364,7 @@ mod tests {
                 ..TransferConfig::default()
             }
             .into(),
+            editor: "calc.exe".into(),
         }
     }
 
@@ -375,6 +381,8 @@ mod tests {
         assert_eq!(kept.shortcuts.keys().collect::<Vec<_>>(), ["tab.new"]);
         assert_eq!((&*kept.terminal.font, kept.terminal.font_size), ("", 16));
         assert_eq!(kept.transfers.connections, 10);
+        // Only a dialog of the system chooses a program.
+        assert_eq!(kept.editor, "");
         assert_eq!(again.notice, None);
     }
 

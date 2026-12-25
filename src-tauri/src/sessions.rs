@@ -10,6 +10,7 @@ use sondalink_core::config::AppConfig;
 use sondalink_core::connect::{
     change_known_hosts, Answer, ConnectError, Connector, Context, Login, Typed,
 };
+use sondalink_core::edit::Editing;
 use sondalink_core::secrets::{KeyringStore, Secret, SecretStore};
 use sondalink_core::session::{self, Auth, Charset, Problem, Protocol, Session, Tunnel};
 use sondalink_core::transfer::Transfers;
@@ -43,8 +44,9 @@ impl Connector for AnyProtocol {
 
 /// Connections, and the store their passwords are in.
 pub struct Connections {
-    // Dropped before the worker it works with.
+    // Dropped before the worker they work with.
     transfers: Transfers,
+    editing: Editing,
     worker: Worker,
     secrets: Arc<dyn SecretStore>,
 }
@@ -55,7 +57,13 @@ impl Connections {
         let state = app.state::<AppState>();
         let known_hosts = state.paths().map(|paths| paths.known_hosts_file());
         let queue = state.paths().map(|paths| paths.queue_file());
+        let edits = state.paths().map(|paths| paths.edits_folder());
         let config = state.config().clone();
+        let handle = app.clone();
+        let show = move |file: &std::path::Path| {
+            let editor = handle.state::<AppState>().config().editor.clone();
+            crate::editor::show(file, &editor)
+        };
         let worker = Worker::start(
             Arc::new(AnyProtocol),
             secrets.clone(),
@@ -76,8 +84,11 @@ impl Connections {
         let transfers = worker.transfers(queue, config.transfers)?;
         transfers.sync_sessions(&config.sessions);
         worker.sync_sessions(&config.sessions);
+        let editing = worker.editing(edits, Box::new(show));
+        let editing = editing.ok_or_else(|| std::io::Error::other("no worker"))?;
         Ok(Self {
             transfers,
+            editing,
             worker,
             secrets,
         })
@@ -85,6 +96,10 @@ impl Connections {
 
     pub fn transfers(&self) -> &Transfers {
         &self.transfers
+    }
+
+    pub fn editing(&self) -> &Editing {
+        &self.editing
     }
 
     /// The saved sessions changed, and the queue follows.

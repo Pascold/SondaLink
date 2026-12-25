@@ -3,6 +3,8 @@
 //! and hand the answers to the web view.
 
 mod commands;
+mod editor;
+mod edits;
 mod files;
 mod logging;
 mod sessions;
@@ -28,6 +30,8 @@ struct Open {
     terminals: usize,
     transfers: usize,
     tunnels: usize,
+    /// Files with changes that were not sent.
+    edits: usize,
 }
 
 /// The user keeps the window open after all.
@@ -107,6 +111,15 @@ pub fn run() {
             tunnels::save_tunnel,
             tunnels::delete_tunnel,
             tunnels::open_tunnel,
+            edits::edit_file,
+            edits::edits,
+            edits::show_edit,
+            edits::reveal_edit,
+            edits::send_edit,
+            edits::ask_edit,
+            edits::close_edit,
+            edits::pick_editor,
+            edits::forget_editor,
             files::bookmarks,
             files::save_bookmarks,
             keep_open,
@@ -134,11 +147,12 @@ pub fn run() {
                     terminals: c.worker().open_terminals(),
                     transfers: c.transfers().running(),
                     tunnels: c.worker().open_tunnels(),
+                    edits: c.editing().unsent(),
                 });
                 // Asked once only: a web view that does not answer must not
                 // keep the window open.
                 let asked = window.state::<CloseAsked>();
-                if open.terminals + open.transfers + open.tunnels > 0
+                if open.terminals + open.transfers + open.tunnels + open.edits > 0
                     && !asked.0.swap(true, Ordering::Relaxed)
                     && window.emit("close-asked", open).is_ok()
                 {
