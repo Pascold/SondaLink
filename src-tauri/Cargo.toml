@@ -27,8 +27,10 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 arboard = { version = "3.7.0", default-features = false, features = ["wayland-data-control"] }
+async-trait = "0.1.92"
 serde = { version = "1.0.230", features = ["derive"] }
 sondalink-core = { version = "0.1.0", path = "../crates/sondalink-core" }
+sondalink-ftp = { version = "0.1.0", path = "../crates/sondalink-ftp" }
 sondalink-ssh = { version = "0.1.0", path = "../crates/sondalink-ssh" }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"

@@ -1,0 +1,10 @@
+# Starts every server.
+vsftpd /etc/ftp/vsftpd.conf &
+# TLS from the first byte.
+vsftpd /etc/ftp/vsftpd.conf -olisten_port=2990 -oimplicit_ssl=YES &
+# Without encryption.
+vsftpd /etc/ftp/vsftpd.conf -olisten_port=2120 -ossl_enable=NO &
+proftpd -n -c /etc/ftp/proftpd.conf &
+# The third number is for whom it counts: -Y 2 wants TLS for logins.
+pure-ftpd -S 2123 -l unix -E -Y 2 -p 30080:30119 -c 50 -C 20 &
+wait

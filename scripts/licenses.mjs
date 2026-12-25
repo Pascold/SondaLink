@@ -45,6 +45,7 @@ const UPSTREAM = {
   "clipboard-win": ["BSL-1.0.txt"],
   dlopen2: ["dlopen2.txt"],
   dlopen2_derive: ["dlopen2.txt"],
+  "lazy-regex-proc_macros": ["lazy-regex.txt"],
   objc2: ["objc2.txt", "objc2-sheldon.txt"],
   "objc2-encode": ["objc2.txt", "objc2-sheldon.txt"],
   "objc2-foundation": ["objc2.txt", "objc2-sheldon.txt"],

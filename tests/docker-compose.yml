@@ -10,3 +10,10 @@ services:
       - "127.0.0.1:2203:2203"
     # For a slow line, see CONTRIBUTING.md.
     cap_add: [NET_ADMIN]
+  ftp:
+    build: ftp
+    ports:
+      - "127.0.0.1:2120-2123:2120-2123"
+      - "127.0.0.1:2990:2990"
+      - "127.0.0.1:30000-30119:30000-30119"
+    cap_add: [NET_ADMIN]

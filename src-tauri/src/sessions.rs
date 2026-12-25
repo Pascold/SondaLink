@@ -4,13 +4,17 @@
 
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use sondalink_core::config::AppConfig;
-use sondalink_core::connect::{change_known_hosts, Answer};
+use sondalink_core::connect::{
+    change_known_hosts, Answer, ConnectError, Connector, Context, Login,
+};
 use sondalink_core::secrets::{KeyringStore, Secret, SecretStore};
-use sondalink_core::session::{self, Auth, Problem, Session};
+use sondalink_core::session::{self, Auth, Charset, Problem, Protocol, Session};
 use sondalink_core::transfer::Transfers;
 use sondalink_core::worker::{Event, RequestId, Target, Worker};
+use sondalink_ftp::Ftp;
 use sondalink_ssh::Ssh;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -22,6 +26,19 @@ const EVENT: &str = "worker";
 
 /// Larger than any file of settings.
 const LARGEST_IMPORT: u64 = 16 << 20;
+
+/// Connects a session the way it says.
+struct AnyProtocol;
+
+#[async_trait]
+impl Connector for AnyProtocol {
+    async fn login(&self, context: &Context) -> Result<Login, ConnectError> {
+        match context.session.protocol {
+            Protocol::Ssh => Ssh.login(context).await,
+            Protocol::Ftps | Protocol::FtpsImplicit | Protocol::Ftp => Ftp.login(context).await,
+        }
+    }
+}
 
 /// Connections, and the store their passwords are in.
 pub struct Connections {
@@ -38,23 +55,28 @@ impl Connections {
         let known_hosts = state.paths().map(|paths| paths.known_hosts_file());
         let queue = state.paths().map(|paths| paths.queue_file());
         let config = state.config().clone();
-        let worker = Worker::start(Arc::new(Ssh), secrets.clone(), known_hosts, move |event| {
-            if let Event::Connected {
-                session,
-                remembered: true,
-                ..
-            } = &event
-            {
-                let state = app.state::<AppState>();
-                state.password_was_saved(session);
-                if let Some(connections) = app.try_state::<Connections>() {
-                    connections.sync(&state);
+        let worker = Worker::start(
+            Arc::new(AnyProtocol),
+            secrets.clone(),
+            known_hosts,
+            move |event| {
+                if let Event::Connected {
+                    session,
+                    remembered: true,
+                    ..
+                } = &event
+                {
+                    let state = app.state::<AppState>();
+                    state.password_was_saved(session);
+                    if let Some(connections) = app.try_state::<Connections>() {
+                        connections.sync(&state);
+                    }
                 }
-            }
-            if let Err(error) = app.emit(EVENT, event) {
-                tracing::error!("an event was lost: {error}");
-            }
-        })?;
+                if let Err(error) = app.emit(EVENT, event) {
+                    tracing::error!("an event was lost: {error}");
+                }
+            },
+        )?;
         let transfers = worker.transfers(queue, config.transfers)?;
         transfers.sync_sessions(&config.sessions);
         Ok(Self {
@@ -87,12 +109,14 @@ pub struct SessionView {
     id: String,
     name: String,
     folder: String,
+    protocol: Protocol,
     host: String,
     port: u16,
     user: String,
     auth: Auth,
     key_file: String,
     save_password: bool,
+    charset: Charset,
     bookmarks: Vec<String>,
 }
 
@@ -103,12 +127,14 @@ impl From<&Session> for SessionView {
             id: session.id,
             name: session.name,
             folder: session.folder,
+            protocol: session.protocol,
             host: session.host,
             port: session.port,
             user: session.user,
             auth: session.auth,
             key_file: session.key_file,
             save_password: session.save_password,
+            charset: session.charset,
             bookmarks: session.bookmarks,
         }
     }
@@ -120,14 +146,15 @@ impl From<SessionView> for Session {
             id: view.id,
             name: view.name,
             folder: view.folder,
+            protocol: view.protocol,
             host: view.host,
             port: view.port,
             user: view.user,
             auth: view.auth,
             key_file: view.key_file,
             save_password: view.save_password,
+            charset: view.charset,
             bookmarks: view.bookmarks,
-            ..Session::default()
         }
     }
 }
