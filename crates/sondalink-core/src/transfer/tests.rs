@@ -288,7 +288,7 @@ impl Desk {
             to: to.clone(),
             size: None,
         });
-        let typed = Some("pw".into());
+        let typed = Typed::new(&session(), "pw".into());
         self.transfers.add(&session(), typed, wanted.collect());
     }
 
@@ -602,7 +602,8 @@ fn giving_up_the_password_stops_the_server_and_not_the_queue() {
         to: text(&desk.path("there")),
         size: None,
     };
-    desk.transfers.add(&session(), None, vec![wanted]);
+    desk.transfers
+        .add(&session(), Typed::default(), vec![wanted]);
     loop {
         if let Event::Asked { id, .. } = desk.events.recv_timeout(SOON).unwrap() {
             desk.worker.answer(id, None);

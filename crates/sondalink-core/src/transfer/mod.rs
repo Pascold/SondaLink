@@ -16,14 +16,13 @@ use tokio::sync::Notify;
 use tokio::time::Instant;
 
 use crate::config::TransferConfig;
-use crate::connect::{ConnectError, ErrorKind};
+use crate::connect::{ConnectError, ErrorKind, Typed};
 use crate::files::local::LocalFs;
 use crate::files::{FileError, FileErrorKind, Kind, Meta, RemoteFs};
-use crate::secrets::Secret;
 use crate::session::{Protocol, Session};
 use crate::worker::{Event, RequestId, Shared, SharedLink, Target};
 
-mod copy;
+pub(crate) mod copy;
 mod queue;
 mod store;
 #[cfg(test)]
@@ -160,7 +159,7 @@ struct Lane {
 }
 
 /// A new connection, its files, and whether its password was saved.
-type Opened = (Arc<SharedLink>, Arc<dyn RemoteFs>, bool);
+type Opened = (Arc<SharedLink>, Arc<dyn RemoteFs>);
 
 /// Why a running item is stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -207,7 +206,7 @@ impl Speed {
 /// What is known about a server while the program runs.
 #[derive(Default)]
 struct Server {
-    typed: Option<Secret>,
+    typed: Typed,
     opening: bool,
     /// It refused more connections than this.
     most: Option<usize>,
@@ -420,22 +419,16 @@ impl Hub {
         };
         let hub = self.clone();
         self.runtime.spawn(async move {
-            let id = target.session.id.clone();
             let request = FIRST_REQUEST + RequestId::from(server);
             let asks = first.is_none();
             let opened = hub.open(request, target, first).await;
             if asks {
-                let (result, remembered) = match &opened {
-                    Ok((link, _, remembered)) => (Ok(link.link.server().clone()), *remembered),
-                    Err(error) => (Err(error.clone()), false),
+                let result = match &opened {
+                    Ok((link, _)) => Ok(link.link.server().clone()),
+                    Err(error) => Err(error.clone()),
                 };
                 // Ends the questions in the window.
-                hub.shared.tell_event(Event::Connected {
-                    request,
-                    session: id,
-                    result,
-                    remembered,
-                });
+                hub.shared.tell_event(Event::Connected { request, result });
             }
             hub.opened(server, opened);
         });
@@ -452,7 +445,7 @@ impl Hub {
             .shared
             .bulk_login(request, target, first.is_none(), runtime)
             .await;
-        let (link, remembered) = match (login, first) {
+        let link = match (login, first) {
             (Ok(login), _) => login,
             // Only the user could log in once more, with a code for
             // example. An SSH connection that is there can carry more.
@@ -460,12 +453,12 @@ impl Hub {
                 if error.kind == ErrorKind::Cancelled
                     && first.session.protocol == Protocol::Ssh =>
             {
-                (first, false)
+                first
             }
             (Err(error), _) => return Err(error),
         };
         let fs = link.link.files().await?;
-        Ok((link, fs, remembered))
+        Ok((link, fs))
     }
 
     fn opened(self: &Arc<Self>, server: u32, opened: Result<Opened, ConnectError>) {
@@ -475,9 +468,9 @@ impl Hub {
         let state = engine.servers.entry(server).or_default();
         state.opening = false;
         match opened {
-            Ok((link, fs, _)) => {
+            Ok((link, fs)) => {
                 state.problem = None;
-                if link.typed.is_some() {
+                if !link.typed.is_empty() {
                     state.typed.clone_from(&link.typed);
                 }
                 engine.next_lane += 1;
@@ -512,7 +505,7 @@ impl Hub {
                 hub.schedule(&mut hub.engine());
             });
         } else {
-            server.typed = None;
+            server.typed = Typed::default();
         }
         server.problem = match server.again_at {
             Some(_) => None,
@@ -877,7 +870,7 @@ impl Hub {
         // Without a connection there is no reason to keep a password.
         for (key, server) in &mut engine.servers {
             if !used.contains(key) && !server.opening && engine.queue.is_idle() {
-                server.typed = None;
+                server.typed = Typed::default();
                 server.most = None;
             }
         }
@@ -986,9 +979,9 @@ impl Transfers {
         hub.schedule(&mut engine);
     }
 
-    /// Adds files and folders of one server to the queue. `typed` is the
-    /// password of a connection to it that is open.
-    pub fn add(&self, session: &Session, typed: Option<Secret>, wanted: Vec<Wanted>) {
+    /// Adds files and folders of one server to the queue. `typed` are
+    /// the passwords of a connection to it that is open.
+    pub fn add(&self, session: &Session, typed: Typed, wanted: Vec<Wanted>) {
         let hub = &self.hub;
         let mut engine = hub.engine();
         let engine = &mut *engine;
@@ -1000,7 +993,10 @@ impl Transfers {
         let state = engine.servers.entry(server).or_default();
         // The user is here: another try is worth it.
         *state = Server {
-            typed: typed.or_else(|| state.typed.take()),
+            typed: match typed.is_empty() {
+                true => std::mem::take(&mut state.typed),
+                false => typed,
+            },
             opening: state.opening,
             most: state.most,
             ..Server::default()

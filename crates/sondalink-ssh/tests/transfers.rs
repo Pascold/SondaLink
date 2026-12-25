@@ -21,6 +21,7 @@ use russh_sftp::protocol::{
     Attrs, Data, FileAttributes, Handle, OpenFlags, SftpHandle, SftpString, Status, StatusCode,
 };
 use sondalink_core::config::TransferConfig;
+use sondalink_core::connect::Typed;
 use sondalink_core::session::Session;
 use sondalink_core::transfer::{Direction, Summary, Transfers, Wanted};
 use sondalink_core::worker::{Event, Worker};
@@ -296,7 +297,7 @@ impl App {
             to,
             size: None,
         };
-        let typed = Some("pw".into());
+        let typed = Typed::new(&self.session, "pw".into());
         self.transfers.add(&self.session, typed, vec![wanted]);
     }
 

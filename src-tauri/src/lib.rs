@@ -9,6 +9,7 @@ mod sessions;
 mod terminals;
 mod transfers;
 mod trash;
+mod tunnels;
 mod window;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,6 +27,7 @@ struct CloseAsked(AtomicBool);
 struct Open {
     terminals: usize,
     transfers: usize,
+    tunnels: usize,
 }
 
 /// The user keeps the window open after all.
@@ -102,6 +104,9 @@ pub fn run() {
             transfers::pause_transfers,
             transfers::change_transfers,
             transfers::answer_transfer,
+            tunnels::save_tunnel,
+            tunnels::delete_tunnel,
+            tunnels::open_tunnel,
             files::bookmarks,
             files::save_bookmarks,
             keep_open,
@@ -128,11 +133,12 @@ pub fn run() {
                 let open = connections.as_ref().map_or(Open::default(), |c| Open {
                     terminals: c.worker().open_terminals(),
                     transfers: c.transfers().running(),
+                    tunnels: c.worker().open_tunnels(),
                 });
                 // Asked once only: a web view that does not answer must not
                 // keep the window open.
                 let asked = window.state::<CloseAsked>();
-                if open.terminals + open.transfers > 0
+                if open.terminals + open.transfers + open.tunnels > 0
                     && !asked.0.swap(true, Ordering::Relaxed)
                     && window.emit("close-asked", open).is_ok()
                 {

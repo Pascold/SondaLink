@@ -59,6 +59,106 @@ impl Charset {
     }
 }
 
+/// Which side of a tunnel listens, and where it leads.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TunnelKind {
+    /// A port of this computer leads to a place the server reaches.
+    #[default]
+    Local,
+    /// A port of the server leads to a place this computer reaches.
+    Remote,
+    /// A port of this computer is a SOCKS5 proxy: each program says where
+    /// it wants to go, and the server goes there.
+    Socks,
+}
+
+/// Only programs on the same computer get into a tunnel.
+const LOOPBACK: &str = "127.0.0.1";
+
+/// A saved tunnel through the server of a session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Tunnel {
+    /// Stable identifier within the session.
+    pub id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    pub kind: TunnelKind,
+    /// The address that listens; others than the own one of the computer
+    /// let its whole network in.
+    pub listen: String,
+    pub port: u16,
+    /// Where it leads; empty for SOCKS5.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub host: String,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub host_port: u16,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_zero(port: &u16) -> bool {
+    *port == 0
+}
+
+impl Default for Tunnel {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            kind: TunnelKind::default(),
+            listen: LOOPBACK.into(),
+            port: 0,
+            host: String::new(),
+            host_port: 0,
+        }
+    }
+}
+
+impl Tunnel {
+    /// The tunnel as it is saved, with the ports as typed. Fails with
+    /// every wrong field.
+    pub fn checked(&self, port: &str, host_port: &str) -> Result<Tunnel, Vec<Problem>> {
+        let mut problems = Vec::new();
+        let mut number = |port: &str, problem: Problem| {
+            let port = port.trim().parse().unwrap_or(0);
+            if port == 0 {
+                problems.push(problem);
+            }
+            port
+        };
+        let is_socks = self.kind == TunnelKind::Socks;
+        let mut tunnel = Tunnel {
+            id: self.id.clone(),
+            name: self.name.trim().to_owned(),
+            kind: self.kind,
+            listen: match clean_host(&self.listen) {
+                "" => LOOPBACK.to_owned(),
+                "*" => "0.0.0.0".to_owned(),
+                listen => listen.to_owned(),
+            },
+            port: number(port, Problem::Port),
+            host: String::new(),
+            host_port: 0,
+        };
+        if !is_socks {
+            tunnel.host = clean_host(&self.host).to_owned();
+            tunnel.host_port = number(host_port, Problem::HostPort);
+            if !valid_host(&tunnel.host) {
+                problems.push(Problem::Host);
+            }
+        }
+        if !valid_host(&tunnel.listen) {
+            problems.push(Problem::Listen);
+        }
+        if problems.is_empty() {
+            Ok(tunnel)
+        } else {
+            Err(problems)
+        }
+    }
+}
+
 /// How the server is logged in to.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -102,12 +202,19 @@ pub struct Session {
     pub key_file: String,
     /// Keep the password or passphrase in the system password store.
     pub save_password: bool,
+    /// The id of the session whose server the connection goes through,
+    /// empty for a direct one. Only for SSH.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub jump: String,
     /// Only for FTP; SFTP has no such trouble.
     #[serde(skip_serializing_if = "Charset::is_default")]
     pub charset: Charset,
     /// Folders of the server the user comes back to.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub bookmarks: Vec<String>,
+    /// Last, as TOML wants tables after values.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tunnels: Vec<Tunnel>,
 }
 
 impl Default for Session {
@@ -123,8 +230,10 @@ impl Default for Session {
             auth: Auth::default(),
             key_file: String::new(),
             save_password: false,
+            jump: String::new(),
             charset: Charset::default(),
             bookmarks: Vec::new(),
+            tunnels: Vec::new(),
         }
     }
 }
@@ -185,15 +294,21 @@ pub enum Problem {
     KeyFile,
     /// Not an address of a server.
     Address,
+    /// The port a tunnel leads to.
+    HostPort,
+    /// The address a tunnel listens on.
+    Listen,
 }
 
 impl Problem {
-    pub const ALL: [Problem; 5] = [
+    pub const ALL: [Problem; 7] = [
         Self::Host,
         Self::Port,
         Self::User,
         Self::KeyFile,
         Self::Address,
+        Self::HostPort,
+        Self::Listen,
     ];
 
     /// The text that explains it.
@@ -204,6 +319,8 @@ impl Problem {
             Problem::User => "session.problem_user",
             Problem::KeyFile => "session.problem_key_file",
             Problem::Address => "session.problem_address",
+            Problem::HostPort => "tunnels.problem_host_port",
+            Problem::Listen => "tunnels.problem_listen",
         }
     }
 }
@@ -250,11 +367,19 @@ impl Session {
             auth,
             key_file: String::new(),
             save_password: self.save_password && auth.has_secret(),
+            jump: match is_ssh {
+                true => self.jump.clone(),
+                false => String::new(),
+            },
             charset: match is_ssh {
                 true => Charset::default(),
                 false => self.charset,
             },
             bookmarks: sane_bookmarks(self.bookmarks.clone()),
+            tunnels: match is_ssh {
+                true => self.tunnels.clone(),
+                false => Vec::new(),
+            },
         };
         if !valid_host(&session.host) {
             problems.push(Problem::Host);
@@ -346,6 +471,20 @@ impl Session {
                 false => String::new(),
             },
         })
+    }
+
+    /// A connection of `other` does for this session too.
+    pub fn same_login(&self, other: &Session) -> bool {
+        let login = |session: &Session| Session {
+            name: String::new(),
+            folder: String::new(),
+            save_password: false,
+            charset: Charset::default(),
+            bookmarks: Vec::new(),
+            tunnels: Vec::new(),
+            ..session.clone()
+        };
+        login(self) == login(other)
     }
 
     /// Everything but the id is the same.

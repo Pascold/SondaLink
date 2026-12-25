@@ -115,17 +115,32 @@ impl Desk {
     }
 
     pub async fn login(&self, session: Session) -> Result<Login, ConnectError> {
-        let context = Context {
+        self.login_over(session, None).await
+    }
+
+    /// Logs in through the server of `jump`.
+    pub async fn login_over(
+        &self,
+        session: Session,
+        jump: Option<Session>,
+    ) -> Result<Login, ConnectError> {
+        let jump = jump.map(|jump| self.context(jump, None));
+        let context = self.context(session, jump);
+        tokio::time::timeout(Duration::from_secs(30), Ssh.login(&context))
+            .await
+            .expect("the login hangs")
+    }
+
+    fn context(&self, session: Session, jump: Option<Context>) -> Context {
+        Context {
             session,
+            jump: jump.map(Box::new),
             typed: None,
             can_remember: true,
             user: self.user.clone(),
             secrets: self.store.clone(),
             known_hosts: Some(self.known_hosts()),
             bulk: self.bulk,
-        };
-        tokio::time::timeout(Duration::from_secs(30), Ssh.login(&context))
-            .await
-            .expect("the login hangs")
+        }
     }
 }

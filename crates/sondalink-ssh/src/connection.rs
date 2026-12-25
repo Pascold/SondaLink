@@ -4,9 +4,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use russh::client::{self, DisconnectReason, Handle};
+use russh::client::ChannelOpenHandle;
+use russh::client::{self, DisconnectReason, Handle, Msg};
 use russh::keys::{Algorithm, HashAlg, PublicKeyOrCertificate};
-use russh::Preferred;
+use russh::{Channel, ChannelStream, Error as Ssh, Preferred};
 use sondalink_core::connect::{
     clean, ConnectError, Context, ErrorKind, Question, ServerInfo, Step,
 };
@@ -14,12 +15,17 @@ use sondalink_core::files::RemoteFs;
 use sondalink_core::known_hosts::HostKey;
 use sondalink_core::reach::{io_error, reach};
 use sondalink_core::terminal::{Link, Shell, Size};
+use sondalink_core::tunnel::{RemoteListener, Stream};
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::watch;
 
 use crate::greeting::Greeted;
+use crate::ports::Ports;
 
 /// How long the key exchange may take.
 const HANDSHAKE_LIMIT: Duration = Duration::from_secs(20);
+/// How long the server may take to reach another one.
+const DIAL_LIMIT: Duration = Duration::from_secs(20);
 /// Keeps idle connections open through firewalls that drop quiet ones.
 const KEEPALIVE: Duration = Duration::from_secs(30);
 
@@ -44,6 +50,7 @@ pub(crate) struct Client {
     trusted: Option<HostKey>,
     seen: Arc<Mutex<Seen>>,
     ending: Ending,
+    ports: Ports,
 }
 
 impl client::Handler for Client {
@@ -82,6 +89,24 @@ impl client::Handler for Client {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .software = clean(software);
+        Ok(())
+    }
+
+    async fn server_channel_open_forwarded_tcpip(
+        &mut self,
+        channel: Channel<Msg>,
+        connected_address: &str,
+        connected_port: u32,
+        _originator_address: &str,
+        _originator_port: u32,
+        reply: ChannelOpenHandle,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        // Without an answer it is refused.
+        if let Some(place) = self.ports.place(connected_address, connected_port) {
+            reply.accept().await;
+            place.send(channel.into_stream());
+        }
         Ok(())
     }
 
@@ -125,7 +150,6 @@ fn config(trusted: Option<&HostKey>, bulk: bool) -> Arc<client::Config> {
 }
 
 pub(crate) fn ssh_error(error: &russh::Error) -> ConnectError {
-    use russh::Error as Ssh;
     let kind = match error {
         Ssh::IO(error) => return io_error(error),
         Ssh::Version => ErrorKind::NotSsh,
@@ -139,22 +163,52 @@ pub(crate) fn ssh_error(error: &russh::Error) -> ConnectError {
     ConnectError::new(kind, error)
 }
 
-/// Connects and exchanges keys; only a server with the `trusted` key gets
-/// past that. Also returns what was seen of the server.
+type Handshake = (Result<(Handle<Client>, Ending, Ports), russh::Error>, Seen);
+
+/// Connects, over the jump host if there is one, and exchanges keys; only
+/// a server with the `trusted` key gets past that. Also returns what was
+/// seen of the server.
 async fn handshake(
     context: &Context,
+    jump: Option<&Connection>,
     trusted: Option<HostKey>,
-) -> Result<(Result<(Handle<Client>, Ending), russh::Error>, Seen), ConnectError> {
-    let session = &context.session;
-    let stream = reach(&session.host, session.port, context.bulk).await?;
+) -> Result<Handshake, ConnectError> {
+    let (host, port) = (&context.session.host, context.session.port);
+    match jump {
+        Some(jump) => {
+            let stream = jump
+                .stream_to(host, port)
+                .await
+                .map_err(|error| match error {
+                    russh::Error::ChannelOpenFailure(_) => {
+                        ConnectError::new(ErrorKind::JumpRefused, error)
+                    }
+                    error => ssh_error(&error),
+                })?;
+            exchange_keys(context, stream, trusted).await
+        }
+        None => {
+            let stream = reach(host, port, context.bulk).await?;
+            exchange_keys(context, stream, trusted).await
+        }
+    }
+}
+
+async fn exchange_keys(
+    context: &Context,
+    stream: impl AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    trusted: Option<HostKey>,
+) -> Result<Handshake, ConnectError> {
     let (stream, greeting) = Greeted::new(stream);
     let seen = Arc::new(Mutex::new(Seen::default()));
     let config = config(trusted.as_ref(), context.bulk);
     let ending = Ending::default();
+    let ports = Ports::default();
     let client = Client {
         trusted,
         seen: seen.clone(),
         ending: ending.clone(),
+        ports: ports.clone(),
     };
     let connecting = client::connect_stream(config, stream, client);
     let result = tokio::time::timeout(HANDSHAKE_LIMIT, connecting)
@@ -164,24 +218,46 @@ async fn handshake(
         return Err(ConnectError::new(ErrorKind::NotSsh, line));
     }
     let seen = std::mem::take(&mut *seen.lock().unwrap_or_else(PoisonError::into_inner));
-    Ok((result.map(|handle| (handle, ending)), seen))
+    Ok((result.map(|handle| (handle, ending, ports)), seen))
 }
 
 /// A connection that is logged in.
 pub struct Connection {
-    handle: Handle<Client>,
+    handle: Arc<Handle<Client>>,
     ending: Ending,
+    ports: Ports,
     server: ServerInfo,
     remembered: bool,
+    /// The connection this one goes through.
+    jump: Option<Box<Connection>>,
 }
 
 impl Connection {
-    /// Connects, asks about an unknown key and logs in.
+    /// Connects, asks about an unknown key and logs in. A jump host comes
+    /// first, with its own key and login.
     pub async fn open(context: &Context) -> Result<Self, ConnectError> {
+        let jump = match &context.jump {
+            Some(way) => {
+                let opened = Box::pin(Self::open(way)).await;
+                Some(Box::new(opened.map_err(|error| ConnectError {
+                    // It may have come from one further away.
+                    jump: (error.jump).or_else(|| Some(Box::new((&way.session).into()))),
+                    ..error
+                })?))
+            }
+            None => None,
+        };
+        Self::open_over(context, jump).await
+    }
+
+    async fn open_over(
+        context: &Context,
+        jump: Option<Box<Connection>>,
+    ) -> Result<Self, ConnectError> {
         context.user.step(Step::Connecting);
         let known = context.known_key().await?;
-        let (result, seen) = handshake(context, known.clone()).await?;
-        let ((mut handle, ending), seen) = match (result, seen.key, known) {
+        let (result, seen) = handshake(context, jump.as_deref(), known.clone()).await?;
+        let ((mut handle, ending, ports), seen) = match (result, seen.key, known) {
             (Err(russh::Error::UnknownKey), Some(shown), Some(known)) => {
                 return Err(changed(known, shown));
             }
@@ -197,7 +273,7 @@ impl Connection {
                     })
                     .await?;
                 context.trust(shown.clone()).await?;
-                match handshake(context, Some(shown.clone())).await? {
+                match handshake(context, jump.as_deref(), Some(shown.clone())).await? {
                     (Ok(handle), seen) => (handle, seen),
                     (Err(russh::Error::UnknownKey), Seen { key: Some(now), .. }) => {
                         return Err(changed(shown, now));
@@ -223,14 +299,27 @@ impl Connection {
         context.user.step(Step::LoggingIn);
         let remembered = crate::login::login(&mut handle, context).await?;
         Ok(Self {
-            handle,
+            handle: Arc::new(handle),
             ending,
+            ports,
             server: ServerInfo {
                 software: seen.software,
                 host_key: Some(host_key),
             },
             remembered,
+            jump,
         })
+    }
+
+    /// Lets the server open a TCP connection of its own to `host`.
+    async fn stream_to(&self, host: &str, port: u16) -> Result<ChannelStream<Msg>, russh::Error> {
+        let opening = self
+            .handle
+            .channel_open_direct_tcpip(host, port.into(), "127.0.0.1", 0);
+        match tokio::time::timeout(DIAL_LIMIT, opening).await {
+            Ok(channel) => Ok(channel?.into_stream()),
+            Err(_) => Err(russh::Error::ConnectionTimeout),
+        }
     }
 
     /// The password the user typed was saved.
@@ -254,12 +343,38 @@ impl Link for Connection {
         Ok(Arc::new(files))
     }
 
+    async fn dial(&self, host: &str, port: u16) -> Result<Box<dyn Stream>, ConnectError> {
+        match self.stream_to(host, port).await {
+            Ok(stream) => Ok(Box::new(stream)),
+            // The connection itself is fine.
+            Err(error @ (Ssh::ChannelOpenFailure(_) | Ssh::ConnectionTimeout)) => {
+                Err(ConnectError::new(ErrorKind::DialRefused, error))
+            }
+            Err(error) => Err(ssh_error(&error)),
+        }
+    }
+
+    async fn listen(&self, host: &str, port: u16) -> Result<Box<dyn RemoteListener>, ConnectError> {
+        crate::ports::listen(&self.handle, &self.ports, host, port).await
+    }
+
+    async fn closed(&self) -> ConnectError {
+        let mut ending = self.ending.subscribe();
+        let lost = ending.wait_for(Option::is_some).await;
+        lost.ok()
+            .and_then(|error| error.clone())
+            .unwrap_or_else(|| ConnectError::new(ErrorKind::Closed, ""))
+    }
+
     async fn close(&self) {
         let goodbye = self
             .handle
             .disconnect(russh::Disconnect::ByApplication, "", "en");
         // The answer does not matter, and a dead server gives none.
         let _ = tokio::time::timeout(Duration::from_secs(2), goodbye).await;
+        if let Some(jump) = &self.jump {
+            jump.close().await;
+        }
     }
 }
 
@@ -268,7 +383,13 @@ fn changed(known: HostKey, shown: HostKey) -> ConnectError {
         "{} {} instead of {} {}",
         shown.algorithm, shown.fingerprint, known.algorithm, known.fingerprint
     );
-    ConnectError::new(ErrorKind::HostKeyChanged { known, shown }, detail)
+    ConnectError::new(
+        ErrorKind::HostKeyChanged {
+            known: Box::new(known),
+            shown,
+        },
+        detail,
+    )
 }
 
 #[cfg(test)]

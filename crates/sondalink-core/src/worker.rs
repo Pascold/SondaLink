@@ -14,13 +14,18 @@ use tokio::task::AbortHandle;
 
 use crate::config::TransferConfig;
 use crate::connect::{
-    Answer, ConnectError, Connector, Context, ErrorKind, Login, Question, ServerInfo, Step, User,
+    Answer, ConnectError, Connector, Context, ErrorKind, JumpHost, Login, Question, ServerInfo,
+    Step, Typed, User,
 };
 use crate::files::RemoteFs;
-use crate::secrets::{Secret, SecretStore};
-use crate::session::Session;
+use crate::secrets::SecretStore;
+use crate::session::{Protocol, Session, Tunnel};
 use crate::terminal::{pump, Ended, Flow, Input, Link, Shell, Size};
 use crate::transfer::Transfers;
+use crate::tunnel::{self, Traffic};
+
+/// More jump hosts one after another than anyone uses.
+const MOST_JUMPS: usize = 8;
 
 /// Number of a connection, chosen by the window.
 pub type RequestId = u64;
@@ -37,17 +42,28 @@ pub enum Event {
         request: RequestId,
         id: u64,
         question: Question,
+        /// The jump host it is about, if it is not the server itself.
+        jump: Option<JumpHost>,
+    },
+    /// A password of this session is in the password store now.
+    PasswordSaved {
+        session: String,
     },
     /// It worked or not: a test is over, a terminal is open, or files are.
     Connected {
         request: RequestId,
-        /// The session it was for.
-        session: String,
         result: Result<ServerInfo, ConnectError>,
-        /// A password of the session was saved.
-        remembered: bool,
     },
-    /// An open terminal ended by itself, or files lost their connection.
+    /// Something changed in an open tunnel.
+    Tunnel {
+        request: RequestId,
+        /// Connections in it.
+        open: usize,
+        /// Why the last one did not get through.
+        trouble: Option<ConnectError>,
+    },
+    /// An open terminal ended by itself, or files or a tunnel lost their
+    /// connection.
     Closed {
         request: RequestId,
         ended: Ended,
@@ -62,8 +78,8 @@ type Listener = Arc<dyn Fn(Event) + Send + Sync>;
 #[derive(Debug, Clone)]
 pub struct Target {
     pub session: Session,
-    /// A password typed in just now.
-    pub typed: Option<Secret>,
+    /// Passwords typed in just now or before.
+    pub typed: Typed,
     /// Passwords the user types may be saved for the session.
     pub can_remember: bool,
 }
@@ -76,9 +92,9 @@ pub(crate) struct SharedLink {
     pub link: Arc<dyn Link>,
     runtime: tokio::runtime::Handle,
     pub session: Session,
-    /// The password the user typed for it, for more connections to the
+    /// The passwords the user typed for it, for more connections to the
     /// same server while this one is in use.
-    pub typed: Option<Secret>,
+    pub typed: Typed,
 }
 
 impl Drop for SharedLink {
@@ -106,10 +122,20 @@ struct State {
     running: HashMap<RequestId, AbortHandle>,
     terminals: HashMap<RequestId, Terminal>,
     files: HashMap<RequestId, Files>,
+    /// The connections of open tunnels.
+    tunnels: HashMap<RequestId, Arc<SharedLink>>,
     questions: HashMap<u64, (RequestId, oneshot::Sender<Option<Answer>>)>,
 }
 
 impl State {
+    /// A connection that is open already and does for `session`.
+    fn link_to(&self, session: &Session) -> Option<Arc<SharedLink>> {
+        let terminals = self.terminals.values().map(|t| &t.link);
+        let files = self.files.values().map(|f| &f.link);
+        let mut links = terminals.chain(files).chain(self.tunnels.values());
+        links.find(|link| link.session.same_login(session)).cloned()
+    }
+
     /// The connection that `request` uses.
     fn link(&self, request: RequestId) -> Option<Arc<SharedLink>> {
         let terminal = self.terminals.get(&request).map(|t| &t.link);
@@ -125,6 +151,8 @@ pub(crate) struct Shared {
     known_hosts: Option<PathBuf>,
     listener: Listener,
     state: Mutex<State>,
+    /// The saved sessions, to find jump hosts in.
+    sessions: Mutex<Vec<Session>>,
     next_question: AtomicU64,
 }
 
@@ -140,6 +168,7 @@ impl Shared {
         state.questions.retain(|_, (of, _)| *of != request);
         state.terminals.remove(&request);
         state.files.remove(&request);
+        state.tunnels.remove(&request);
         state.running.remove(&request)
     }
 }
@@ -149,55 +178,76 @@ impl Shared {
         (self.listener)(event);
     }
 
+    /// The jump hosts on the way to `session`, the nearest to it first.
+    /// One that is not there is an error: going directly instead could
+    /// lead to another server of the same address.
+    fn jumps(&self, session: &Session) -> Result<Vec<Session>, ConnectError> {
+        let sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut jumps: Vec<Session> = Vec::new();
+        let mut from = session;
+        while !from.jump.is_empty() {
+            let known = |other: &Session| other.id == from.jump;
+            if known(session) || jumps.iter().any(known) || jumps.len() >= MOST_JUMPS {
+                return Err(ConnectError::new(ErrorKind::JumpLoop, ""));
+            }
+            let jump = sessions.iter().find(|other| known(other));
+            let Some(jump) = jump.filter(|j| [j.protocol, from.protocol] == [Protocol::Ssh; 2])
+            else {
+                return Err(ConnectError::new(ErrorKind::JumpMissing, ""));
+            };
+            jumps.push(jump.clone());
+            from = jump;
+        }
+        Ok(jumps)
+    }
+
+    /// Logs in, on the way of the session. Also returns the passwords that
+    /// were typed for it.
     async fn login(
         self: &Arc<Self>,
-        request: RequestId,
-        target: Target,
-    ) -> Result<Login, ConnectError> {
-        let window = Arc::new(Window {
-            request,
-            shared: self.clone(),
-        });
-        self.login_as(window, target, false).await
-    }
-
-    async fn login_as(
-        &self,
-        user: Arc<dyn User>,
+        window: Option<Window>,
         target: Target,
         bulk: bool,
-    ) -> Result<Login, ConnectError> {
-        let context = Context {
-            session: target.session,
-            typed: target.typed,
-            can_remember: target.can_remember,
-            user,
-            secrets: self.secrets.clone(),
-            known_hosts: self.known_hosts.clone(),
-            bulk,
+    ) -> Result<(Login, Typed), ConnectError> {
+        let jumps = self.jumps(&target.session)?;
+        let keeper = Arc::new(Keeper {
+            window,
+            shared: self.clone(),
+            typed: Mutex::new(target.typed.clone()),
+        });
+        let mut way: Option<Box<Context>> = None;
+        let servers = std::iter::once((target.session, false))
+            .chain(jumps.into_iter().map(|jump| (jump, true)))
+            .rev();
+        for (session, is_jump) in servers {
+            way = Some(Box::new(Context {
+                jump: way,
+                typed: target.typed.get(&session).cloned(),
+                can_remember: target.can_remember,
+                user: Arc::new(Stop {
+                    keeper: keeper.clone(),
+                    session: session.clone(),
+                    is_jump,
+                }),
+                secrets: self.secrets.clone(),
+                known_hosts: self.known_hosts.clone(),
+                bulk,
+                session,
+            }));
+        }
+        let Some(context) = way else {
+            return Err(ConnectError::new(ErrorKind::Other, ""));
         };
-        self.connector.login(&context).await
+        let login = self.connector.login(&context).await?;
+        let mut typed = keeper.typed.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok((login, std::mem::take(&mut *typed)))
     }
 
-    fn tell(
-        &self,
-        request: RequestId,
-        session: String,
-        result: Result<(ServerInfo, bool), ConnectError>,
-    ) {
-        let (result, remembered) = match result {
-            Ok((server, remembered)) => (Ok(server), remembered),
-            Err(error) => {
-                tracing::warn!("connection: {error}");
-                (Err(error), false)
-            }
-        };
-        (self.listener)(Event::Connected {
-            request,
-            session,
-            result,
-            remembered,
-        });
+    fn tell(&self, request: RequestId, result: Result<ServerInfo, ConnectError>) {
+        if let Err(error) = &result {
+            tracing::warn!("connection: {error}");
+        }
+        (self.listener)(Event::Connected { request, result });
     }
 
     /// Logs in to a server whose connection others may use too.
@@ -206,15 +256,26 @@ impl Shared {
         request: RequestId,
         target: Target,
         runtime: tokio::runtime::Handle,
-    ) -> Result<(Arc<SharedLink>, bool), ConnectError> {
-        let window = Window {
-            request,
-            shared: self.clone(),
-        };
-        let keeper = Arc::new(Keeper::new(Some(window), target.typed.clone()));
+    ) -> Result<Arc<SharedLink>, ConnectError> {
+        self.link(Some(Window { request }), target, false, runtime)
+            .await
+    }
+
+    async fn link(
+        self: &Arc<Self>,
+        window: Option<Window>,
+        target: Target,
+        bulk: bool,
+        runtime: tokio::runtime::Handle,
+    ) -> Result<Arc<SharedLink>, ConnectError> {
         let session = target.session.clone();
-        let login = self.login_as(keeper.clone(), target, false).await?;
-        Ok(keeper.link(session, login, runtime))
+        let (login, typed) = self.login(window, target, bulk).await?;
+        Ok(Arc::new(SharedLink {
+            link: login.link.into(),
+            runtime,
+            session,
+            typed,
+        }))
     }
 
     /// Logs in to carry files. Without `ask`, it fails with
@@ -225,15 +286,9 @@ impl Shared {
         target: Target,
         ask: bool,
         runtime: tokio::runtime::Handle,
-    ) -> Result<(Arc<SharedLink>, bool), ConnectError> {
-        let window = ask.then(|| Window {
-            request,
-            shared: self.clone(),
-        });
-        let keeper = Arc::new(Keeper::new(window, target.typed.clone()));
-        let session = target.session.clone();
-        let login = self.login_as(keeper.clone(), target, true).await?;
-        Ok(keeper.link(session, login, runtime))
+    ) -> Result<Arc<SharedLink>, ConnectError> {
+        let window = ask.then_some(Window { request });
+        self.link(window, target, true, runtime).await
     }
 
     /// The questions of `request` do not matter any more.
@@ -242,21 +297,16 @@ impl Shared {
     }
 
     /// Keeps files open until their connection is lost.
-    async fn files(
-        &self,
-        request: RequestId,
-        session: String,
-        login: Result<(Arc<SharedLink>, bool), ConnectError>,
-    ) {
+    async fn files(&self, request: RequestId, login: Result<Arc<SharedLink>, ConnectError>) {
         let opened = match login {
-            Ok((link, remembered)) => link.link.files().await.map(|fs| (link, fs, remembered)),
+            Ok(link) => link.link.files().await.map(|fs| (link, fs)),
             Err(error) => Err(error),
         };
-        let (link, fs, remembered) = match opened {
+        let (link, fs) = match opened {
             Ok(opened) => opened,
             Err(error) => {
                 if self.end(request).is_some() {
-                    self.tell(request, session, Err(error));
+                    self.tell(request, Err(error));
                 }
                 return;
             }
@@ -270,7 +320,7 @@ impl Shared {
             let fs = fs.clone();
             state.files.insert(request, Files { link, fs });
         }
-        self.tell(request, session, Ok((server, remembered)));
+        self.tell(request, Ok(server));
         let error = fs.closed().await;
         tracing::warn!("files: {error}");
         if self.end(request).is_some() {
@@ -279,19 +329,73 @@ impl Shared {
         }
     }
 
+    /// Keeps a tunnel open until its connection is lost.
+    async fn tunnel(
+        &self,
+        request: RequestId,
+        login: Result<Arc<SharedLink>, ConnectError>,
+        tunnel: Tunnel,
+    ) {
+        let opened = match login {
+            Ok(link) => {
+                let opened = tunnel::open(&*link.link, tunnel).await;
+                opened.map(|open| (link, open))
+            }
+            Err(error) => Err(error),
+        };
+        let (link, open) = match opened {
+            Ok(opened) => opened,
+            Err(error) => {
+                if self.end(request).is_some() {
+                    self.tell(request, Err(error));
+                }
+                return;
+            }
+        };
+        {
+            let mut state = self.state();
+            if !state.running.contains_key(&request) {
+                return;
+            }
+            state.tunnels.insert(request, link.clone());
+        }
+        self.tell(request, Ok(link.link.server().clone()));
+        let tell = |Traffic { open, trouble }| {
+            self.tell_event(Event::Tunnel {
+                request,
+                open,
+                trouble,
+            });
+        };
+        let error = open.run(link.link.clone(), tell).await;
+        tracing::warn!("tunnel: {error}");
+        drop(link);
+        if self.end(request).is_some() {
+            let ended = Ended::Lost { error };
+            self.tell_event(Event::Closed { request, ended });
+        }
+    }
+
     /// Runs an opened terminal until it ends.
     async fn terminal(
         &self,
         request: RequestId,
-        session: String,
-        opened: Result<(Arc<SharedLink>, Shell, bool), ConnectError>,
+        login: Result<Arc<SharedLink>, ConnectError>,
+        size: Size,
         output: OutputSink,
     ) {
-        let (link, shell, remembered) = match opened {
+        let opened = match login {
+            Ok(link) => {
+                let shell = link.link.shell(size.sane()).await;
+                shell.map(|shell| (link, shell))
+            }
+            Err(error) => Err(error),
+        };
+        let (link, shell) = match opened {
             Ok(opened) => opened,
             Err(error) => {
                 if self.end(request).is_some() {
-                    self.tell(request, session, Err(error));
+                    self.tell(request, Err(error));
                 }
                 return;
             }
@@ -315,7 +419,7 @@ impl Shared {
             };
             state.terminals.insert(request, terminal);
         }
-        self.tell(request, session, Ok((server, remembered)));
+        self.tell(request, Ok(server));
         let write = async {
             while let Some(input) = inputs.recv().await {
                 let written = match input {
@@ -348,88 +452,65 @@ fn still_there(link: Option<Arc<SharedLink>>) -> Result<Arc<SharedLink>, Connect
     link.ok_or_else(|| ConnectError::new(ErrorKind::Closed, ""))
 }
 
-/// The user on the other side of the events.
+/// The window that asks the user on behalf of a request.
 struct Window {
     request: RequestId,
-    shared: Arc<Shared>,
 }
 
-#[async_trait]
-impl User for Window {
-    async fn ask(&self, question: Question) -> Option<Answer> {
-        let id = self.shared.next_question.fetch_add(1, Ordering::Relaxed);
-        let (sender, receiver) = oneshot::channel();
-        self.shared
-            .state()
-            .questions
-            .insert(id, (self.request, sender));
-        (self.shared.listener)(Event::Asked {
-            request: self.request,
-            id,
-            question,
-        });
-        receiver.await.ok().flatten()
-    }
-
-    fn step(&self, step: Step) {
-        (self.shared.listener)(Event::Step {
-            request: self.request,
-            step,
-        });
-    }
-}
-
-/// Remembers the password the user types, as the connection may need it
-/// for another one.
+/// One login with everything on its way. Remembers the passwords the user
+/// types, as the connection may need them for another one.
 struct Keeper {
+    /// Without one nobody can be asked.
     window: Option<Window>,
-    typed: Mutex<Option<Secret>>,
+    shared: Arc<Shared>,
+    typed: Mutex<Typed>,
 }
 
-impl Keeper {
-    fn new(window: Option<Window>, typed: Option<Secret>) -> Self {
-        Self {
-            window,
-            typed: Mutex::new(typed.filter(|typed| !typed.is_empty())),
-        }
-    }
-
-    fn link(
-        &self,
-        session: Session,
-        login: Login,
-        runtime: tokio::runtime::Handle,
-    ) -> (Arc<SharedLink>, bool) {
-        let mut typed = self.typed.lock().unwrap_or_else(PoisonError::into_inner);
-        let link = Arc::new(SharedLink {
-            link: login.link.into(),
-            runtime,
-            session,
-            typed: typed.take(),
-        });
-        (link, login.remembered)
-    }
+/// The user, as one server on the way sees them.
+struct Stop {
+    keeper: Arc<Keeper>,
+    session: Session,
+    is_jump: bool,
 }
 
 #[async_trait]
-impl User for Keeper {
+impl User for Stop {
     async fn ask(&self, question: Question) -> Option<Answer> {
         let is_password = matches!(
             question,
             Question::Password { .. } | Question::Passphrase { .. }
         );
-        let answer = self.window.as_ref()?.ask(question).await?;
+        let shared = &self.keeper.shared;
+        let request = self.keeper.window.as_ref()?.request;
+        let id = shared.next_question.fetch_add(1, Ordering::Relaxed);
+        let (sender, receiver) = oneshot::channel();
+        shared.state().questions.insert(id, (request, sender));
+        shared.tell_event(Event::Asked {
+            request,
+            id,
+            question,
+            jump: self.is_jump.then(|| JumpHost::from(&self.session)),
+        });
+        let answer = receiver.await.ok().flatten()?;
         if is_password {
-            let mut typed = self.typed.lock().unwrap_or_else(PoisonError::into_inner);
-            *typed = answer.values.first().cloned();
+            let typed = &self.keeper.typed;
+            let mut typed = typed.lock().unwrap_or_else(PoisonError::into_inner);
+            typed.set(&self.session, answer.values.first().cloned());
         }
         Some(answer)
     }
 
     fn step(&self, step: Step) {
-        if let Some(window) = &self.window {
-            window.step(step);
+        if let Some(Window { request }) = self.keeper.window {
+            self.keeper.shared.tell_event(Event::Step { request, step });
         }
+    }
+
+    fn password_saved(&self) {
+        let session = self.session.id.clone();
+        self.keeper
+            .shared
+            .tell_event(Event::PasswordSaved { session });
     }
 }
 
@@ -458,6 +539,7 @@ impl Worker {
                 known_hosts,
                 listener: Arc::new(listener),
                 state: Mutex::default(),
+                sessions: Mutex::default(),
                 next_question: AtomicU64::new(1),
             }),
             runtime: Some(runtime),
@@ -468,17 +550,17 @@ impl Worker {
     /// [`Event::Connected`].
     pub fn test(&self, request: RequestId, target: Target) {
         self.run(request, |shared, _| async move {
-            let id = target.session.id.clone();
-            let result = match shared.login(request, target).await {
-                Ok(login) => {
+            let window = Some(Window { request });
+            let result = match shared.login(window, target, false).await {
+                Ok((login, _)) => {
                     let server = login.link.server().clone();
                     login.link.close().await;
-                    Ok((server, login.remembered))
+                    Ok(server)
                 }
                 Err(error) => Err(error),
             };
             if shared.end(request).is_some() {
-                shared.tell(request, id, result);
+                shared.tell(request, result);
             }
         });
     }
@@ -487,15 +569,8 @@ impl Worker {
     /// worked, and [`Event::Closed`] when it ends by itself.
     pub fn open(&self, request: RequestId, target: Target, size: Size, output: OutputSink) {
         self.run(request, |shared, runtime| async move {
-            let id = target.session.id.clone();
-            let opened = match shared.shared_login(request, target, runtime).await {
-                Ok((link, remembered)) => {
-                    let shell = link.link.shell(size.sane()).await;
-                    shell.map(|shell| (link, shell, remembered))
-                }
-                Err(error) => Err(error),
-            };
-            shared.terminal(request, id, opened, output).await;
+            let login = shared.shared_login(request, target, runtime).await;
+            shared.terminal(request, login, size, output).await;
         });
     }
 
@@ -503,24 +578,51 @@ impl Worker {
     /// The events are those of [`Worker::open`].
     pub fn open_files(&self, request: RequestId, target: Target) {
         self.run(request, |shared, runtime| async move {
-            let id = target.session.id.clone();
             let login = shared.shared_login(request, target, runtime).await;
-            shared.files(request, id, login).await;
+            shared.files(request, login).await;
         });
+    }
+
+    /// Opens a tunnel, on a connection to the server that is there or on a
+    /// new one. The events are those of [`Worker::open`], and
+    /// [`Event::Tunnel`].
+    pub fn open_tunnel(&self, request: RequestId, target: Target, tunnel: Tunnel) {
+        let link = self.shared.state().link_to(&target.session);
+        self.run(request, |shared, runtime| async move {
+            let login = match link {
+                Some(link) => Ok(link),
+                None => shared.shared_login(request, target, runtime).await,
+            };
+            shared.tunnel(request, login, tunnel).await;
+        });
+    }
+
+    /// How many tunnels are open.
+    pub fn open_tunnels(&self) -> usize {
+        self.shared.state().tunnels.len()
     }
 
     /// Opens files on the connection of `beside`, without a new login.
     pub fn open_files_beside(&self, request: RequestId, beside: RequestId) {
         let link = self.shared.state().link(beside);
         self.run(request, |shared, _| async move {
-            let login = still_there(link).map(|link| (link, false));
-            shared.files(request, String::new(), login).await;
+            shared.files(request, still_there(link)).await;
         });
     }
 
-    /// The server `request` is connected to and the password typed for it,
-    /// to log in once more. The password never leaves this program.
-    pub fn origin(&self, request: RequestId) -> Option<(Session, Option<Secret>)> {
+    /// The saved sessions, for those that name another as their jump host.
+    pub fn sync_sessions(&self, sessions: &[Session]) {
+        let mut known = self
+            .shared
+            .sessions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        sessions.clone_into(&mut known);
+    }
+
+    /// The server `request` is connected to and the passwords typed for it,
+    /// to log in once more. They never leave this program.
+    pub fn origin(&self, request: RequestId) -> Option<(Session, Typed)> {
         let link = self.shared.state().link(request)?;
         Some((link.session.clone(), link.typed.clone()))
     }
@@ -552,16 +654,8 @@ impl Worker {
     ) {
         let link = self.shared.state().link(beside);
         self.run(request, |shared, _| async move {
-            let opened = match still_there(link) {
-                Ok(link) => {
-                    let shell = link.link.shell(size.sane()).await;
-                    shell.map(|shell| (link, shell, false))
-                }
-                Err(error) => Err(error),
-            };
-            shared
-                .terminal(request, String::new(), opened, output)
-                .await;
+            let login = still_there(link);
+            shared.terminal(request, login, size, output).await;
         });
     }
 
@@ -752,7 +846,7 @@ mod tests {
                 id: "s".into(),
                 ..Session::default()
             },
-            typed: None,
+            typed: Typed::default(),
             can_remember: true,
         }
     }
@@ -779,14 +873,13 @@ mod tests {
                 remember: true,
             }),
         );
-        let Event::Connected {
-            result, remembered, ..
-        } = events.recv_timeout(SOON).unwrap()
-        else {
+        let session = "s".into();
+        let saved = events.recv_timeout(SOON).unwrap();
+        assert_eq!(saved, Event::PasswordSaved { session });
+        let Event::Connected { result, .. } = events.recv_timeout(SOON).unwrap() else {
             panic!("not the end");
         };
         assert_eq!(result.unwrap().software, "fake");
-        assert!(remembered);
         assert_eq!(store.get("s").unwrap(), Some("pw".into()));
     }
 

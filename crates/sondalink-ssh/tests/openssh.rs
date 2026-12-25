@@ -7,16 +7,22 @@
 
 mod common;
 
+use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
 use common::{key, Desk};
 use russh::keys::ssh_key::LineEnding;
-use sondalink_core::connect::{ErrorKind, Question};
+use sondalink_core::connect::{Answer, ErrorKind, Question, Typed};
 use sondalink_core::files::name::escape;
 use sondalink_core::files::tree::{self, Job};
 use sondalink_core::files::{create, open, rename, FileErrorKind, Kind, New};
-use sondalink_core::session::{Auth, Session};
+use sondalink_core::secrets::MemoryStore;
+use sondalink_core::session::{Auth, Session, Tunnel, TunnelKind};
 use sondalink_core::terminal::{Ended, Output, ShellReader, Size};
+use sondalink_core::worker::{Event, RequestId, Target, Worker};
+use sondalink_ssh::Ssh;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
 
 fn session(port: u16, auth: Auth) -> Session {
     Session {
@@ -239,4 +245,136 @@ async fn files() {
     assert_eq!((report.done.files, report.done.folders), (5, 2));
     // What the links led to is still there.
     assert!(open(&*fs, "/etc", ".").await.unwrap().entries.len() > 5);
+}
+
+/// Opens a tunnel and answers every question; panics if it does not open.
+fn open_tunnel(
+    worker: &Worker,
+    events: &mpsc::Receiver<Event>,
+    request: RequestId,
+    session: &Session,
+    tunnel: Tunnel,
+) -> usize {
+    let target = Target {
+        session: session.clone(),
+        typed: Typed::default(),
+        can_remember: false,
+    };
+    worker.open_tunnel(request, target, tunnel);
+    let mut asked = 0;
+    loop {
+        match events.recv_timeout(Duration::from_secs(20)).unwrap() {
+            Event::Asked { id, question, .. } => {
+                asked += 1;
+                let values = match question {
+                    Question::HostKey { .. } => vec![],
+                    _ => vec!["pw".into()],
+                };
+                let answer = Answer {
+                    values,
+                    remember: false,
+                };
+                worker.answer(id, Some(answer));
+            }
+            Event::Connected { result, .. } => {
+                result.unwrap();
+                return asked;
+            }
+            _ => {}
+        }
+    }
+}
+
+async fn free_port() -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    listener.local_addr().unwrap().port()
+}
+
+/// Through one port of the server to another, and there and back again:
+/// a local tunnel leads to the end of a remote one, which leads here.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs tests/docker-compose.yml"]
+async fn tunnels_through_a_jump_host() {
+    let dir = tempfile::tempdir().unwrap();
+    let (sender, events) = mpsc::channel();
+    let worker = Worker::start(
+        Arc::new(Ssh),
+        Arc::new(MemoryStore::default()),
+        Some(dir.path().join("known_hosts.toml")),
+        move |event| {
+            let _ = sender.send(event);
+        },
+    )
+    .unwrap();
+    let jump = Session {
+        id: "jump".into(),
+        ..session(2201, Auth::Password)
+    };
+    let server = Session {
+        jump: "jump".into(),
+        ..session(2202, Auth::Password)
+    };
+    worker.sync_sessions(&[jump, server.clone()]);
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let home = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let (mut read, mut write) = stream.split();
+                let _ = tokio::io::copy(&mut read, &mut write).await;
+                let _ = write.shutdown().await;
+            });
+        }
+    });
+    let tunnel = |kind, port, host_port| Tunnel {
+        kind,
+        port,
+        host: "127.0.0.1".into(),
+        host_port,
+        ..Tunnel::default()
+    };
+    let remote = tunnel(TunnelKind::Remote, 34_567, home);
+    let asked = open_tunnel(&worker, &events, 1, &server, remote.clone());
+    assert_eq!(asked, 4, "a key and a password for each of the two");
+    let here = free_port().await;
+    let local = tunnel(TunnelKind::Local, here, 34_567);
+    // The connection is there already.
+    assert_eq!(open_tunnel(&worker, &events, 2, &server, local), 0);
+
+    let bytes: Vec<u8> = (0..3_000_000_u32).map(|n| (n % 251) as u8).collect();
+    let there_and_back = |mut stream: TcpStream| {
+        let bytes = bytes.clone();
+        async move {
+            let (mut read, mut write) = stream.split();
+            let mut back = Vec::new();
+            let send = async {
+                write.write_all(&bytes).await.unwrap();
+                write.shutdown().await.unwrap();
+            };
+            let (_, read) = tokio::join!(send, read.read_to_end(&mut back));
+            read.unwrap();
+            assert!(back == bytes, "{} bytes came back", back.len());
+        }
+    };
+    let connect = || TcpStream::connect(("127.0.0.1", here));
+    let (one, two) = (connect().await.unwrap(), connect().await.unwrap());
+    tokio::join!(there_and_back(one), there_and_back(two));
+
+    let here = free_port().await;
+    let socks = tunnel(TunnelKind::Socks, here, 0);
+    open_tunnel(&worker, &events, 3, &server, socks);
+    let mut stream = TcpStream::connect(("127.0.0.1", here)).await.unwrap();
+    stream.write_all(b"\x05\x01\x00").await.unwrap();
+    stream.read_exact(&mut [0; 2]).await.unwrap();
+    let ask = b"\x05\x01\x00\x03\x09localhost\x87\x07";
+    stream.write_all(ask).await.unwrap();
+    let mut reply = [0; 10];
+    stream.read_exact(&mut reply).await.unwrap();
+    assert_eq!(reply[1], 0, "34567 of the server: {reply:?}");
+    there_and_back(stream).await;
+
+    // The server frees the port once the tunnel is stopped.
+    worker.cancel(1);
+    open_tunnel(&worker, &events, 4, &server, remote);
 }

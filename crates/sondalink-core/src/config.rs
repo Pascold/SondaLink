@@ -209,6 +209,23 @@ impl Default for AppConfig {
     }
 }
 
+/// The servers a session goes through, as they can be compared between two
+/// lists with different ids.
+fn way<'a>(sessions: &'a [Session], session: &'a Session) -> Vec<(&'a str, u16, &'a str)> {
+    let mut way = Vec::new();
+    let mut from = session;
+    // Not longer than the list, should it lead in circles.
+    while !from.jump.is_empty() && way.len() <= sessions.len() {
+        let Some(jump) = sessions.iter().find(|s| s.id == from.jump) else {
+            way.push(("", 0, ""));
+            break;
+        };
+        way.push((&jump.host, jump.port, &jump.user));
+        from = jump;
+    }
+    way
+}
+
 /// True if `id` and `keys` can be a changed shortcut: an id such as
 /// `tab.new` and keys such as `mod+shift+n` or none. The web view knows the
 /// commands; this only keeps odd text out of the file.
@@ -281,23 +298,44 @@ impl AppConfig {
     /// file may come from another one.
     pub fn import(&mut self, file: AppConfig) -> usize {
         let before = self.sessions.len();
-        for session in file.sessions {
-            if self.sessions.iter().any(|known| {
+        // What the sessions of the file are called here.
+        let mut ids: BTreeMap<&str, String> = BTreeMap::new();
+        for session in &file.sessions {
+            let same = self.sessions.iter().find(|known| {
                 known.same_as(&Session {
                     save_password: known.save_password,
                     bookmarks: known.bookmarks.clone(),
+                    jump: known.jump.clone(),
                     ..session.clone()
-                })
-            }) {
-                continue;
-            }
-            let session = Session {
-                id: session::new_id(&self.sessions),
-                // Passwords are not in the file.
-                save_password: false,
-                ..session
+                }) && way(&self.sessions, known) == way(&file.sessions, session)
+            });
+            let id = match same {
+                Some(known) => known.id.clone(),
+                None => {
+                    let mut taken = self.sessions.clone();
+                    taken.extend_from_slice(&file.sessions);
+                    let id = session::new_id(&taken);
+                    self.sessions.push(Session {
+                        id: id.clone(),
+                        // Passwords are not in the file.
+                        save_password: false,
+                        ..session.clone()
+                    });
+                    id
+                }
             };
-            self.sessions.push(session);
+            ids.insert(&session.id, id);
+        }
+        // Until here the jump hosts of the new ones have the ids of the
+        // file. One the file does not have must not become another session
+        // of this computer, nor a direct connection.
+        let known = self.sessions.clone();
+        let added = self.sessions.iter_mut().skip(before);
+        for session in added.filter(|session| !session.jump.is_empty()) {
+            session.jump = match ids.get(&*session.jump) {
+                Some(id) => id.clone(),
+                None => session::new_id(&known),
+            };
         }
         self.language = file.language;
         self.theme = file.theme;
@@ -444,6 +482,39 @@ mod tests {
         assert_ne!(added.id, "1");
         assert!(!added.save_password);
         // Twice the same file adds nothing.
+        assert_eq!(config.import(file), 0);
+    }
+
+    #[test]
+    fn imported_jump_hosts_are_those_of_the_file() {
+        let session = |id: &str, host: &str, jump: &str| Session {
+            id: id.into(),
+            host: host.into(),
+            jump: jump.into(),
+            ..Session::default()
+        };
+        let mut config = AppConfig {
+            // The same id as in the file, but another server.
+            sessions: vec![session("1", "mine", ""), session("2", "known", "")],
+            ..AppConfig::default()
+        };
+        let file = AppConfig {
+            sessions: vec![
+                session("5", "inner", "1"),
+                session("1", "gate", ""),
+                session("6", "other", "7"),
+                session("7", "known", ""),
+                session("8", "lost", "2"),
+            ],
+            ..AppConfig::default()
+        };
+        assert_eq!(config.import(file.clone()), 4);
+        let of = |host: &str| config.sessions.iter().find(|s| s.host == host).unwrap();
+        assert_eq!(of("inner").jump, of("gate").id);
+        assert_eq!(of("other").jump, "2");
+        // The file has no such session, and this one is not meant.
+        assert!(!of("lost").jump.is_empty());
+        assert!(config.session(&of("lost").jump).is_none());
         assert_eq!(config.import(file), 0);
     }
 

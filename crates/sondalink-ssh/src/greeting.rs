@@ -7,7 +7,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
 
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tokio::net::TcpStream;
 
 const KEPT: usize = 256;
 
@@ -36,15 +35,15 @@ impl Greeting {
     }
 }
 
-pub(crate) struct Greeted {
-    stream: TcpStream,
+pub(crate) struct Greeted<S> {
+    stream: S,
     greeting: Greeting,
     /// Nothing more to keep; the rest passes without a lock.
     full: bool,
 }
 
-impl Greeted {
-    pub fn new(stream: TcpStream) -> (Self, Greeting) {
+impl<S> Greeted<S> {
+    pub fn new(stream: S) -> (Self, Greeting) {
         let greeting = Greeting::default();
         let greeted = Self {
             stream,
@@ -55,7 +54,7 @@ impl Greeted {
     }
 }
 
-impl AsyncRead for Greeted {
+impl<S: AsyncRead + Unpin> AsyncRead for Greeted<S> {
     fn poll_read(
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,
@@ -71,7 +70,7 @@ impl AsyncRead for Greeted {
     }
 }
 
-impl AsyncWrite for Greeted {
+impl<S: AsyncWrite + Unpin> AsyncWrite for Greeted<S> {
     fn poll_write(
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,

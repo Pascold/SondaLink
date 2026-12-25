@@ -8,10 +8,10 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use sondalink_core::config::AppConfig;
 use sondalink_core::connect::{
-    change_known_hosts, Answer, ConnectError, Connector, Context, Login,
+    change_known_hosts, Answer, ConnectError, Connector, Context, Login, Typed,
 };
 use sondalink_core::secrets::{KeyringStore, Secret, SecretStore};
-use sondalink_core::session::{self, Auth, Charset, Problem, Protocol, Session};
+use sondalink_core::session::{self, Auth, Charset, Problem, Protocol, Session, Tunnel};
 use sondalink_core::transfer::Transfers;
 use sondalink_core::worker::{Event, RequestId, Target, Worker};
 use sondalink_ftp::Ftp;
@@ -20,6 +20,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::commands::{AppState, Settings};
+use crate::tunnels::TunnelView;
 
 /// Name of the Tauri event that carries the events of the worker.
 const EVENT: &str = "worker";
@@ -60,12 +61,7 @@ impl Connections {
             secrets.clone(),
             known_hosts,
             move |event| {
-                if let Event::Connected {
-                    session,
-                    remembered: true,
-                    ..
-                } = &event
-                {
+                if let Event::PasswordSaved { session } = &event {
                     let state = app.state::<AppState>();
                     state.password_was_saved(session);
                     if let Some(connections) = app.try_state::<Connections>() {
@@ -79,6 +75,7 @@ impl Connections {
         )?;
         let transfers = worker.transfers(queue, config.transfers)?;
         transfers.sync_sessions(&config.sessions);
+        worker.sync_sessions(&config.sessions);
         Ok(Self {
             transfers,
             worker,
@@ -94,6 +91,7 @@ impl Connections {
     fn sync(&self, state: &AppState) {
         let sessions = state.config().sessions.clone();
         self.transfers.sync_sessions(&sessions);
+        self.worker.sync_sessions(&sessions);
     }
 
     pub fn worker(&self) -> &Worker {
@@ -116,8 +114,11 @@ pub struct SessionView {
     auth: Auth,
     key_file: String,
     save_password: bool,
+    /// The id of the session of the jump host, empty for none.
+    jump: String,
     charset: Charset,
     bookmarks: Vec<String>,
+    tunnels: Vec<TunnelView>,
 }
 
 impl From<&Session> for SessionView {
@@ -134,8 +135,10 @@ impl From<&Session> for SessionView {
             auth: session.auth,
             key_file: session.key_file,
             save_password: session.save_password,
+            jump: session.jump,
             charset: session.charset,
             bookmarks: session.bookmarks,
+            tunnels: session.tunnels.into_iter().map(TunnelView::from).collect(),
         }
     }
 }
@@ -153,13 +156,15 @@ impl From<SessionView> for Session {
             auth: view.auth,
             key_file: view.key_file,
             save_password: view.save_password,
+            jump: view.jump,
             charset: view.charset,
             bookmarks: view.bookmarks,
+            tunnels: view.tunnels.into_iter().map(Tunnel::from).collect(),
         }
     }
 }
 
-fn views(config: &AppConfig) -> Vec<SessionView> {
+pub fn views(config: &AppConfig) -> Vec<SessionView> {
     config.sessions.iter().map(SessionView::from).collect()
 }
 
@@ -343,8 +348,8 @@ pub fn test_form(
         .session(&session.id)
         .is_some_and(|saved| saved.save_password && saved.auth == session.auth);
     let target = Target {
+        typed: Typed::new(&session, password),
         session,
-        typed: Some(password),
         can_remember: false,
     };
     connections.worker.test(request, target);
@@ -364,7 +369,7 @@ pub fn test_session(
     };
     let target = Target {
         session,
-        typed: None,
+        typed: Typed::default(),
         can_remember: state.can_save(),
     };
     connections.worker.test(request, target);
@@ -452,6 +457,7 @@ pub fn import_config(
         return Ok(None);
     };
     let imported = state.import(&path)?;
+    connections.sync(&state);
     connections.transfers.set(state.config().transfers);
     Ok(Some(imported))
 }

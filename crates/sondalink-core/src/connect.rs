@@ -127,7 +127,7 @@ pub enum ErrorKind {
     Closed,
     /// Another key than the trusted one: someone may be in between.
     HostKeyChanged {
-        known: HostKey,
+        known: Box<HostKey>,
         shown: HostKey,
     },
     KnownHosts,
@@ -152,6 +152,24 @@ pub enum ErrorKind {
     AgentMissing,
     AgentEmpty,
     PasswordStore,
+    /// The session of the jump host is gone, or is none of SSH.
+    JumpMissing,
+    /// Jump hosts that lead through each other.
+    JumpLoop,
+    /// The jump host does not get to the server, or does not try.
+    JumpRefused,
+    /// Another program has the port a tunnel wants.
+    PortTaken,
+    /// The system keeps the port for administrators.
+    PortDenied,
+    /// The address a tunnel wants to listen on is none of this computer.
+    ListenAddress,
+    /// The server does not let a tunnel listen there.
+    ListenRefused,
+    /// The server does not get to where a tunnel leads.
+    DialRefused,
+    /// The protocol has no tunnels.
+    NoTunnels,
     /// The login worked, but the server gives no shell.
     NoShell,
     /// The login worked, but the server gives no files.
@@ -187,9 +205,37 @@ impl ErrorKind {
             Self::AgentMissing => "connect.error_agent_missing",
             Self::AgentEmpty => "connect.error_agent_empty",
             Self::PasswordStore => "connect.error_password_store",
+            Self::JumpMissing => "connect.error_jump_missing",
+            Self::JumpLoop => "connect.error_jump_loop",
+            Self::JumpRefused => "connect.error_jump_refused",
+            Self::PortTaken => "connect.error_port_taken",
+            Self::PortDenied => "connect.error_port_denied",
+            Self::ListenAddress => "connect.error_listen_address",
+            Self::ListenRefused => "connect.error_listen_refused",
+            Self::DialRefused => "connect.error_dial_refused",
+            Self::NoTunnels => "connect.error_no_tunnels",
             Self::NoShell => "connect.error_no_shell",
             Self::NoFiles => "connect.error_no_files",
             Self::Other => "connect.error_other",
+        }
+    }
+}
+
+/// A server on the way to another one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct JumpHost {
+    /// The name of its session.
+    pub name: String,
+    pub host: String,
+    pub port: u16,
+}
+
+impl From<&Session> for JumpHost {
+    fn from(session: &Session) -> Self {
+        Self {
+            name: session.name.clone(),
+            host: session.host.clone(),
+            port: session.port,
         }
     }
 }
@@ -201,6 +247,8 @@ impl ErrorKind {
 pub struct ConnectError {
     pub kind: ErrorKind,
     pub detail: String,
+    /// It happened there and not at the server itself.
+    pub jump: Option<Box<JumpHost>>,
 }
 
 impl ConnectError {
@@ -208,6 +256,7 @@ impl ConnectError {
         Self {
             kind,
             detail: clean(&detail.to_string()),
+            jump: None,
         }
     }
 
@@ -245,6 +294,7 @@ impl Serialize for ConnectError {
             detail: &'a str,
             cancelled: bool,
             changed_key: Option<Changed<'a>>,
+            jump: Option<&'a JumpHost>,
         }
         Reply {
             key: self.kind.text_key(),
@@ -255,6 +305,7 @@ impl Serialize for ConnectError {
                 ErrorKind::HostKeyChanged { known, shown } => Some(Changed { known, shown }),
                 _ => None,
             },
+            jump: self.jump.as_deref(),
         }
         .serialize(serializer)
     }
@@ -271,6 +322,49 @@ pub struct ServerInfo {
     pub host_key: Option<HostKey>,
 }
 
+/// Passwords the user typed while the program runs. More connections to
+/// the same servers need them. Each belongs to one login: a session that
+/// leads somewhere else now does not get it.
+#[derive(Debug, Clone, Default)]
+pub struct Typed(BTreeMap<LoginOf, Secret>);
+
+/// The id, user, host and port of a session.
+type LoginOf = (String, String, String, u16);
+
+fn login_of(session: &Session) -> LoginOf {
+    (
+        session.id.clone(),
+        session.user.clone(),
+        session.host.clone(),
+        session.port,
+    )
+}
+
+impl Typed {
+    /// The password of `session`, if it is not empty.
+    pub fn new(session: &Session, secret: Secret) -> Self {
+        let mut typed = Self::default();
+        typed.set(session, Some(secret));
+        typed
+    }
+
+    pub fn set(&mut self, session: &Session, secret: Option<Secret>) {
+        let login = login_of(session);
+        match secret.filter(|secret| !secret.is_empty()) {
+            Some(secret) => self.0.insert(login, secret),
+            None => self.0.remove(&login),
+        };
+    }
+
+    pub fn get(&self, session: &Session) -> Option<&Secret> {
+        self.0.get(&login_of(session))
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
 /// How far a connection got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -285,11 +379,15 @@ pub trait User: Send + Sync {
     /// The answer, `None` when the user gave up.
     async fn ask(&self, question: Question) -> Option<Answer>;
     fn step(&self, step: Step);
+    /// The password store has a password they typed.
+    fn password_saved(&self) {}
 }
 
 /// Everything a protocol needs to connect one session.
 pub struct Context {
     pub session: Session,
+    /// The server to go through; it may have one of its own.
+    pub jump: Option<Box<Context>>,
     /// A password typed in just now, used before the saved one.
     pub typed: Option<Secret>,
     /// Passwords the user types may be saved for the session.
@@ -358,7 +456,10 @@ impl Context {
         let (secrets, id) = (self.secrets.clone(), self.session.id.clone());
         let saved = blocking(move || secrets.set(&id, &secret)).await;
         match saved {
-            Ok(Ok(())) => true,
+            Ok(Ok(())) => {
+                self.user.password_saved();
+                true
+            }
             Ok(Err(error)) => {
                 tracing::error!("cannot save the password: {error}");
                 false
@@ -440,7 +541,7 @@ mod tests {
             ErrorKind::NoCommonAlgorithm,
             ErrorKind::Closed,
             ErrorKind::HostKeyChanged {
-                known: key.clone(),
+                known: Box::new(key.clone()),
                 shown: key,
             },
             ErrorKind::KnownHosts,

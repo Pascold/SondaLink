@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use sondalink_core::config::TransferConfig;
+use sondalink_core::connect::Typed;
 use sondalink_core::connect::{
     Answer, ConnectError, Connector as _, Context, Login, Question, Step, User,
 };
@@ -75,6 +76,7 @@ impl Desk {
     pub async fn login(&self, session: Session) -> Result<Login, ConnectError> {
         let context = Context {
             session,
+            jump: None,
             typed: None,
             can_remember: true,
             user: self.user.clone(),
@@ -150,7 +152,7 @@ pub fn transfer(
     let transfers = worker.transfers(None, TransferConfig::default()).unwrap();
     transfers.add(
         &session(server.0, server.1),
-        Some("pw".into()),
+        Typed::new(&session(server.0, server.1), "pw".into()),
         vec![wanted],
     );
     loop {

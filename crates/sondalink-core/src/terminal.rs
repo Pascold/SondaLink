@@ -9,8 +9,9 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
-use crate::connect::{ConnectError, ServerInfo};
+use crate::connect::{ConnectError, ErrorKind, ServerInfo};
 use crate::files::RemoteFs;
+use crate::tunnel::{RemoteListener, Stream};
 
 /// Output is sent to the window at most this often, unless there is a lot.
 const TICK: Duration = Duration::from_millis(12);
@@ -89,6 +90,22 @@ pub trait Link: Send + Sync {
     async fn shell(&self, size: Size) -> Result<Shell, ConnectError>;
     /// Opens the files of the server.
     async fn files(&self) -> Result<Arc<dyn RemoteFs>, ConnectError>;
+    /// Lets the server open a connection to `host`, for a tunnel.
+    async fn dial(&self, _host: &str, _port: u16) -> Result<Box<dyn Stream>, ConnectError> {
+        Err(ConnectError::new(ErrorKind::NoTunnels, ""))
+    }
+    /// Lets the server listen on one of its ports, for a tunnel.
+    async fn listen(
+        &self,
+        _host: &str,
+        _port: u16,
+    ) -> Result<Box<dyn RemoteListener>, ConnectError> {
+        Err(ConnectError::new(ErrorKind::NoTunnels, ""))
+    }
+    /// Waits until the connection is lost, and says why.
+    async fn closed(&self) -> ConnectError {
+        std::future::pending().await
+    }
     /// Says goodbye to the server.
     async fn close(&self);
 }

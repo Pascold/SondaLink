@@ -4,6 +4,7 @@
 use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
+use sondalink_core::connect::Typed;
 use sondalink_core::secrets::Secret;
 use sondalink_core::session::Session;
 use sondalink_core::terminal::{Input, Size};
@@ -26,7 +27,7 @@ pub enum Place {
     Saved { id: String },
     /// A server that is not saved, with a password if one was typed.
     Unsaved {
-        session: SessionView,
+        session: Box<SessionView>,
         password: Secret,
     },
     /// The connection of another terminal or file panel.
@@ -41,18 +42,19 @@ impl Place {
         match self {
             Place::Saved { id } => Ok(Target {
                 session: state.config().session(&id).cloned().ok_or_else(gone)?,
-                typed: None,
+                typed: Typed::default(),
                 can_remember: state.can_save(),
             }),
             Place::Unsaved { session, password } => {
-                let session = Session::from(session);
+                let session = Session::from(*session);
                 let port = session.port.to_string();
+                let session = Session {
+                    save_password: false,
+                    ..session.checked(&port).map_err(|_| gone())?
+                };
                 Ok(Target {
-                    session: Session {
-                        save_password: false,
-                        ..session.checked(&port).map_err(|_| gone())?
-                    },
-                    typed: Some(password),
+                    typed: Typed::new(&session, password),
+                    session,
                     can_remember: false,
                 })
             }

@@ -9,6 +9,7 @@ use std::time::Duration;
 use common::server::Server;
 use common::{bytes, get, put, session, transfer, Desk};
 use sondalink_core::config::TransferConfig;
+use sondalink_core::connect::Typed;
 use sondalink_core::connect::{ErrorKind, Question};
 use sondalink_core::files::tree::{self, Job};
 use sondalink_core::files::{FileErrorKind, Kind, Start};
@@ -291,7 +292,7 @@ async fn a_cut_line_costs_nothing_that_arrived() {
             };
             transfers.add(
                 &session(protocol, server.port),
-                Some("pw".into()),
+                Typed::new(&session(protocol, server.port), "pw".into()),
                 vec![wanted],
             );
             let mut kept = 0;

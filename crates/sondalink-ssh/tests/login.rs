@@ -225,7 +225,7 @@ async fn a_changed_key_is_refused_before_the_password() {
     assert_eq!(
         error.kind,
         ErrorKind::HostKeyChanged {
-            known: host_key(3),
+            known: Box::new(host_key(3)),
             shown: host_key(1),
         }
     );

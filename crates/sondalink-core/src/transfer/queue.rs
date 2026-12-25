@@ -229,7 +229,8 @@ impl Queue {
             known.id == session.id
                 && (&known.host, known.port, &known.user)
                     == (&session.host, session.port, &session.user)
-                && (known.auth, &known.key_file) == (session.auth, &session.key_file)
+                && (known.auth, &known.key_file, &known.jump)
+                    == (session.auth, &session.key_file, &session.jump)
         };
         if let Some((&key, saved)) = self.servers.iter_mut().find(|(_, s)| known(s)) {
             *saved = session.clone();

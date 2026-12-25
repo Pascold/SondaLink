@@ -4,6 +4,7 @@ mod connection;
 mod flow;
 mod greeting;
 mod login;
+mod ports;
 mod sftp;
 mod shell;
 
