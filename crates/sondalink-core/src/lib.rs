@@ -7,6 +7,7 @@ pub mod connect;
 pub mod edit;
 pub mod files;
 pub mod i18n;
+pub mod import;
 pub mod known_hosts;
 pub mod log;
 pub mod paths;

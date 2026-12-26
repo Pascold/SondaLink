@@ -215,6 +215,15 @@ impl Default for AppConfig {
     }
 }
 
+/// What became of a session given to [`AppConfig::add_sessions`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Added {
+    /// Its id here.
+    pub id: String,
+    /// False if there was the same one already.
+    pub is_new: bool,
+}
+
 /// The servers a session goes through, as they can be compared between two
 /// lists with different ids.
 fn way<'a>(sessions: &'a [Session], session: &'a Session) -> Vec<(&'a str, u16, &'a str)> {
@@ -303,46 +312,7 @@ impl AppConfig {
     /// the file names. Bookmarks of this computer stay as they are: the
     /// file may come from another one.
     pub fn import(&mut self, file: AppConfig) -> usize {
-        let before = self.sessions.len();
-        // What the sessions of the file are called here.
-        let mut ids: BTreeMap<&str, String> = BTreeMap::new();
-        for session in &file.sessions {
-            let same = self.sessions.iter().find(|known| {
-                known.same_as(&Session {
-                    save_password: known.save_password,
-                    bookmarks: known.bookmarks.clone(),
-                    jump: known.jump.clone(),
-                    ..session.clone()
-                }) && way(&self.sessions, known) == way(&file.sessions, session)
-            });
-            let id = match same {
-                Some(known) => known.id.clone(),
-                None => {
-                    let mut taken = self.sessions.clone();
-                    taken.extend_from_slice(&file.sessions);
-                    let id = session::new_id(&taken);
-                    self.sessions.push(Session {
-                        id: id.clone(),
-                        // Passwords are not in the file.
-                        save_password: false,
-                        ..session.clone()
-                    });
-                    id
-                }
-            };
-            ids.insert(&session.id, id);
-        }
-        // Until here the jump hosts of the new ones have the ids of the
-        // file. One the file does not have must not become another session
-        // of this computer, nor a direct connection.
-        let known = self.sessions.clone();
-        let added = self.sessions.iter_mut().skip(before);
-        for session in added.filter(|session| !session.jump.is_empty()) {
-            session.jump = match ids.get(&*session.jump) {
-                Some(id) => id.clone(),
-                None => session::new_id(&known),
-            };
-        }
+        let added = self.add_sessions(&file.sessions);
         self.language = file.language;
         self.theme = file.theme;
         self.terminal = file.terminal;
@@ -352,7 +322,71 @@ impl AppConfig {
             .into_iter()
             .filter(|(id, keys)| valid_shortcut(id, keys))
             .collect();
-        self.sessions.len() - before
+        added.iter().filter(|added| added.is_new).count()
+    }
+
+    /// Adds sessions of another list, with new ids and without saved
+    /// passwords; those that are here already are left out. Tells what
+    /// became of each, in their order.
+    pub fn add_sessions(&mut self, sessions: &[Session]) -> Vec<Added> {
+        let before = self.sessions.len();
+        let mut taken = [&*self.sessions, sessions].concat();
+        // What the sessions of the list are called here.
+        let mut ids: BTreeMap<&str, String> = BTreeMap::new();
+        let mut added = Vec::with_capacity(sessions.len());
+        for session in sessions {
+            let same = self.sessions.iter().find(|known| {
+                known.host == session.host
+                    && known.same_as(&Session {
+                        save_password: known.save_password,
+                        bookmarks: known.bookmarks.clone(),
+                        jump: known.jump.clone(),
+                        ..session.clone()
+                    })
+                    && way(&self.sessions, known) == way(sessions, session)
+            });
+            let known = same.map(|known| known.id.clone());
+            let is_new = known.is_none();
+            let id = known.unwrap_or_else(|| {
+                let new = Session {
+                    id: session::new_id(&taken),
+                    save_password: false,
+                    ..session.clone()
+                };
+                taken.push(new.clone());
+                self.sessions.push(new.clone());
+                new.id
+            });
+            ids.insert(&session.id, id.clone());
+            added.push(Added { id, is_new });
+        }
+        // Until here the jump hosts of the new ones have the ids of the
+        // list. One it does not have must not become another session of
+        // this computer, nor a direct connection.
+        let new = self.sessions.iter_mut().skip(before);
+        for session in new.filter(|session| !session.jump.is_empty()) {
+            session.jump = match ids.get(&*session.jump) {
+                Some(id) => id.clone(),
+                None => session::new_id(&taken),
+            };
+        }
+        added
+    }
+
+    /// True if there is a session here for the same login on the same
+    /// server, reached the same way, as `session` of `sessions`. Without a
+    /// user the name has to be the same.
+    pub fn has_login(&self, sessions: &[Session], session: &Session) -> bool {
+        self.sessions.iter().any(|known| {
+            known.protocol == session.protocol
+                && known.host.eq_ignore_ascii_case(&session.host)
+                && known.port == session.port
+                && match session.user.is_empty() {
+                    true => known.name == session.name,
+                    false => known.user == session.user,
+                }
+                && way(&self.sessions, known) == way(sessions, session)
+        })
     }
 
     pub fn to_toml(&self) -> Result<String, ConfigError> {
@@ -491,6 +525,41 @@ mod tests {
         assert!(!added.save_password);
         // Twice the same file adds nothing.
         assert_eq!(config.import(file), 0);
+    }
+
+    #[test]
+    fn logins_that_are_here_already() {
+        let mut config = AppConfig::default();
+        config.put_session(Session {
+            user: "me".into(),
+            ..server("1", "Mine")
+        });
+        let same = Session {
+            name: "other name".into(),
+            user: "me".into(),
+            ..server("found", "mine")
+        };
+        let has = |session: &Session| config.has_login(std::slice::from_ref(session), session);
+        assert!(has(&same));
+        let others = [
+            Session {
+                port: 2222,
+                ..same.clone()
+            },
+            Session {
+                user: "else".into(),
+                ..same.clone()
+            },
+            Session {
+                user: String::new(),
+                ..same.clone()
+            },
+            Session {
+                jump: "gate".into(),
+                ..same.clone()
+            },
+        ];
+        assert!(!others.iter().any(has));
     }
 
     #[test]

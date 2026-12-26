@@ -266,7 +266,7 @@ pub struct Address {
 }
 
 /// Replaces `%40` and the like in a part of a URL.
-fn decode_percent(text: &str) -> Vec<u8> {
+pub(crate) fn decode_percent(text: &str) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(text.len());
     let mut rest = text.as_bytes();
     while let Some((&first, after)) = rest.split_first() {
