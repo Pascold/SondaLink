@@ -1,4 +1,4 @@
-import { Keyboard, Plus, Settings } from "lucide-react";
+import { Import, Keyboard, Plus, Settings } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
 import logo from "../../../../assets/icon/sondalink.svg";
@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n";
 import { type CommandId, commandLabelKey, useKeysLabels } from "@/lib/keymap";
 import { type SettingsPage, useApp } from "@/stores/app";
+import { showImport } from "@/stores/imports";
 import { newSession } from "@/stores/sessions";
 import { openAddress } from "@/stores/terminals";
 
@@ -34,10 +35,16 @@ export function StartTab({ app }: { app: AppInfo }) {
         <p className="max-w-md text-muted-foreground">{t("start.tagline")}</p>
         <p className="max-w-md text-xs text-muted-foreground">{t("start.early")}</p>
         <QuickConnection />
-        <Button variant="outline" size="sm" onClick={() => newSession()}>
-          <Plus />
-          {t("session.new")}
-        </Button>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => newSession()}>
+            <Plus />
+            {t("session.new")}
+          </Button>
+          <Button variant="outline" size="sm" onClick={showImport}>
+            <Import />
+            {t("menu.import_sessions")}
+          </Button>
+        </div>
         <dl className="mt-4 grid grid-cols-[auto_auto] gap-x-6 gap-y-1.5 text-left text-xs text-muted-foreground">
           {LISTED.map((id) => (
             <div key={id} className="contents">

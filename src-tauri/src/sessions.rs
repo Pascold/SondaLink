@@ -103,10 +103,14 @@ impl Connections {
     }
 
     /// The saved sessions changed, and the queue follows.
-    fn sync(&self, state: &AppState) {
+    pub fn sync(&self, state: &AppState) {
         let sessions = state.config().sessions.clone();
         self.transfers.sync_sessions(&sessions);
         self.worker.sync_sessions(&sessions);
+    }
+
+    pub fn secrets(&self) -> &dyn SecretStore {
+        &*self.secrets
     }
 
     pub fn worker(&self) -> &Worker {

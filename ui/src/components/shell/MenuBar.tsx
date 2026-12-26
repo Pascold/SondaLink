@@ -18,6 +18,7 @@ import { useKeysLabels } from "@/lib/keymap";
 import { openOutside, useApp } from "@/stores/app";
 import { useEdits } from "@/stores/edits";
 import { toggleCompare } from "@/stores/files";
+import { showImport } from "@/stores/imports";
 import { changeSettings, useSettings } from "@/stores/settings";
 import { exportConfig, importConfig, newSession } from "@/stores/sessions";
 import { useTabs } from "@/stores/tabs";
@@ -72,6 +73,7 @@ export function MenuBar({ onCloseTab, onToggleSidebar, onQuit }: Props) {
             {t("menu.settings")}
             <MenubarShortcut>{keys("settings.open")}</MenubarShortcut>
           </MenubarItem>
+          <MenubarItem onSelect={showImport}>{t("menu.import_sessions")}</MenubarItem>
           <MenubarItem onSelect={exportConfig}>{t("menu.export")}</MenubarItem>
           <MenubarItem onSelect={importConfig}>{t("menu.import")}</MenubarItem>
           <MenubarSeparator />

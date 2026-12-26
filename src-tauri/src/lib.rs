@@ -6,6 +6,7 @@ mod commands;
 mod editor;
 mod edits;
 mod files;
+mod imports;
 mod logging;
 mod sessions;
 mod terminals;
@@ -51,6 +52,7 @@ pub fn run() {
         .manage(terminals::Clipboard::default())
         .manage(CloseAsked::default())
         .manage(files::Jobs::default())
+        .manage(imports::Imports::default())
         .manage(transfers::Dropped::default())
         .setup(|app| {
             app.manage(sessions::Connections::start(app.handle().clone())?);
@@ -79,6 +81,10 @@ pub fn run() {
             sessions::pick_key_file,
             sessions::export_config,
             sessions::import_config,
+            imports::import_sources,
+            imports::find_sessions,
+            imports::take_sessions,
+            imports::forget_found,
             terminals::read_address,
             terminals::open_terminal,
             terminals::terminal_input,
@@ -135,6 +141,7 @@ pub fn run() {
                 // Transfers go on.
                 connections.transfers().window_is_new();
                 webview.state::<files::Jobs>().stop_all();
+                webview.state::<imports::Imports>().forget();
             }
         })
         .on_window_event(|window, event| {

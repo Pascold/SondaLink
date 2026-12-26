@@ -109,6 +109,59 @@ export interface Session {
   tunnels: Tunnel[];
 }
 
+/** A program sessions are taken over from. */
+export type ImportSource = "filezilla" | "putty" | "openssh" | "mobaxterm";
+
+export interface SourceView {
+  source: ImportSource;
+  /** Where its sessions are on this computer, `null` if there are none. */
+  place: string | null;
+  /** They can be read from a file as well. */
+  hasFiles: boolean;
+}
+
+/** A session of another program. If it has a password, that stays on the
+ *  Rust side. */
+export interface FoundSession {
+  id: string;
+  name: string;
+  folder: string;
+  protocol: Protocol;
+  host: string;
+  port: number;
+  /** "" if the user has to say it. */
+  user: string;
+  auth: Auth;
+  /** The id of its jump host, "" for none. */
+  jump: string;
+  tunnels: number;
+  hasPassword: boolean;
+  /** There is a session for this login already. */
+  known: boolean;
+  notes: ("needs-tls" | "tunnels-left-out" | "password-locked")[];
+}
+
+export interface Findings {
+  number: number;
+  place: string;
+  sessions: FoundSession[];
+  skipped: { name: string; reason: "protocol" | "proxy" | "jump" | "address" }[];
+}
+
+/** Why nothing could be read: a text key, and what the system says. */
+export interface ImportError {
+  key: string;
+  details: string;
+}
+
+export interface Taken {
+  sessions: Session[];
+  added: number;
+  known: number;
+  passwords: number;
+  warning: string | null;
+}
+
 export type TunnelKind = "local" | "remote" | "socks";
 
 /** A saved tunnel: `listen` and `port` are those of this computer, or for
@@ -445,6 +498,14 @@ export const api = {
   forgetHostKey: (host: string, port: number) => invoke<void>("forget_host_key", { host, port }),
   /** `null` when the user cancelled, also below. */
   pickKeyFile: () => invoke<string | null>("pick_key_file"),
+  importSources: () => invoke<SourceView[]>("import_sources"),
+  /** `null` when the user cancelled; fails with an `ImportError`. */
+  findSessions: (source: ImportSource, pick: boolean) => invoke<Findings | null>("find_sessions", { source, pick }),
+  /** Saves the sessions `picked` with the jump hosts they need; `user` is
+   *  for those without one. */
+  takeSessions: (number: number, picked: string[], user: string, passwords: boolean) =>
+    invoke<Taken>("take_sessions", { number, picked, user, passwords }),
+  forgetFound: () => invoke<void>("forget_found"),
   exportConfig: () => invoke<string | null>("export_config"),
   importConfig: () => invoke<Imported | null>("import_config"),
   readAddress: (address: string) =>

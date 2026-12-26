@@ -9,6 +9,7 @@ import { FilesDialogs } from "@/components/files/FilesDialogs";
 import { FilesTab } from "@/components/files/FilesTab";
 import { ConnectDialog } from "@/components/sessions/ConnectDialog";
 import { DeleteSessionDialog } from "@/components/sessions/DeleteSessionDialog";
+import { ImportDialog } from "@/components/sessions/ImportDialog";
 import { SessionDialog } from "@/components/sessions/SessionDialog";
 import { TerminalDialogs } from "@/components/terminal/TerminalDialogs";
 import { ConnectionMark, TerminalTab } from "@/components/terminal/TerminalTab";
@@ -304,6 +305,7 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
       </div>
       <SettingsDialog dataFolder={dataFolder} />
       <SessionDialog />
+      <ImportDialog />
       <DeleteSessionDialog />
       <ConnectDialog />
       <TerminalDialogs />
