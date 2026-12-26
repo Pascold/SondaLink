@@ -20,7 +20,7 @@ use crate::connect::{
 use crate::edit::{Edited, Editing, Show};
 use crate::files::RemoteFs;
 use crate::secrets::SecretStore;
-use crate::session::{Protocol, Session, Tunnel};
+use crate::session::{Session, Tunnel};
 use crate::terminal::{pump, Ended, Flow, Input, Link, Shell, Size};
 use crate::transfer::Transfers;
 use crate::tunnel::{self, Traffic};
@@ -196,8 +196,7 @@ impl Shared {
                 return Err(ConnectError::new(ErrorKind::JumpLoop, ""));
             }
             let jump = sessions.iter().find(|other| known(other));
-            let Some(jump) = jump.filter(|j| [j.protocol, from.protocol] == [Protocol::Ssh; 2])
-            else {
+            let Some(jump) = jump.filter(|j| j.protocol.is_ssh() && from.protocol.is_ssh()) else {
                 return Err(ConnectError::new(ErrorKind::JumpMissing, ""));
             };
             jumps.push(jump.clone());

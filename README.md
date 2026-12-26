@@ -103,7 +103,9 @@ It opens where it was closed.
 - **Sessions** are the saved servers in the side panel, in folders and with
   search. *File → New session* adds one. A double click or `Enter` opens a
   terminal, or the files of an FTP server, `Shift+Enter` the files, `F2` edits,
-  `Delete` deletes; the rest is in the menu of the right mouse button.
+  `Delete` deletes; the rest is in the menu of the right mouse button. With
+  *SFTP (files only)* as its connection, a session opens the files instead of
+  a terminal, for accounts that have none.
 - **Quick connection** on the start tab opens a terminal on `user@server`,
   `user@server:port` or `ssh://user@server` without saving it, and the files
   for `sftp://user@server/folder`, `ftps://` (`ftps://user@server:990` for

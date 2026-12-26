@@ -36,7 +36,7 @@ struct AnyProtocol;
 impl Connector for AnyProtocol {
     async fn login(&self, context: &Context) -> Result<Login, ConnectError> {
         match context.session.protocol {
-            Protocol::Ssh => Ssh.login(context).await,
+            Protocol::Ssh | Protocol::Sftp => Ssh.login(context).await,
             Protocol::Ftps | Protocol::FtpsImplicit | Protocol::Ftp => Ftp.login(context).await,
         }
     }

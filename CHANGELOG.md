@@ -84,6 +84,8 @@ The first release.
   Characters that could disguise a name are shown as a sign.
 - The file panel can go to the folder of the terminal and follow it, when
   the shell reports it (OSC 7).
+- Sessions for files only: with *SFTP (files only)* a session opens the files
+  instead of a terminal, for accounts that have none.
 - Quick connection on the start tab to `user@server:port`, `ssh://` or
   `sftp://` with a folder.
 - Host keys are shown before they are trusted. A changed key is refused,

@@ -17,7 +17,7 @@ import { testSession } from "@/stores/connect";
 import { openFiles } from "@/stores/files";
 import { openSession } from "@/stores/terminals";
 import { showTunnels } from "@/stores/tunnels";
-import { duplicateSession, newSession, useSessions } from "@/stores/sessions";
+import { duplicateSession, isSsh, newSession, useSessions } from "@/stores/sessions";
 
 const CLOSED_KEY = "sondalink.closedFolders";
 
@@ -232,7 +232,7 @@ export function SessionList() {
                 {session.protocol === "ssh" && (
                   <ContextMenuItem onSelect={() => openFiles(session)}>{t("session.open_files")}</ContextMenuItem>
                 )}
-                {session.protocol === "ssh" && (
+                {isSsh(session.protocol) && (
                   <ContextMenuItem onSelect={() => showTunnels(session)}>{t("session.tunnels")}</ContextMenuItem>
                 )}
                 <ContextMenuItem onSelect={() => testSession(session)}>{t("session.test")}</ContextMenuItem>

@@ -12,7 +12,7 @@ import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { type Connection, useConnect } from "@/stores/connect";
 import { useFiles } from "@/stores/files";
-import { useSessions } from "@/stores/sessions";
+import { isSsh, useSessions } from "@/stores/sessions";
 import { activeTab } from "@/stores/tabs";
 import { useTerminals } from "@/stores/terminals";
 import {
@@ -39,7 +39,7 @@ export function TunnelsDialog() {
   const { shown, editing, started } = useTunnels();
   const all = useSessions((s) => s.sessions);
   const connections = useConnect((s) => s.connections);
-  const sessions = all.filter((s) => s.protocol === "ssh");
+  const sessions = all.filter((s) => isSsh(s.protocol));
   const listed = sessions.filter((s) => s.tunnels.length > 0);
   const close = () => useTunnels.setState({ shown: false, editing: null });
 

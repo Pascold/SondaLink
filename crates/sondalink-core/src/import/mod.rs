@@ -237,8 +237,7 @@ impl Found {
         if self.sessions.len() >= MOST_SESSIONS {
             return None;
         }
-        let ssh_without_user =
-            session.protocol == Default::default() && session.user.trim().is_empty();
+        let ssh_without_user = session.protocol.is_ssh() && session.user.trim().is_empty();
         let mut session = Session {
             name: clean(&session.name),
             folder: clean(&session.folder),

@@ -89,12 +89,13 @@ export interface Release {
 /** How a server is logged in to. */
 export type Auth = "password" | "key" | "agent" | "interactive";
 
-/** A saved server. Its password never comes here; `savePassword` tells
- *  that there is one. */
-/** FTP with TLS from the login on, from the first byte on, or without. */
-export type Protocol = "ssh" | "ftps" | "ftps-implicit" | "ftp";
+/** SSH that opens a terminal or only the files; FTP with TLS from the login
+ *  on, from the first byte on, or without. */
+export type Protocol = "ssh" | "sftp" | "ftps" | "ftps-implicit" | "ftp";
 export type Charset = "utf8" | "windows-1250" | "iso-8859-2";
 
+/** A saved server. Its password never comes here; `savePassword` tells
+ *  that there is one. */
 export interface Session {
   /** "" until it is saved. */
   id: string;

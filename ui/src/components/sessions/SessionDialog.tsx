@@ -10,7 +10,7 @@ import { Unencrypted } from "@/components/sessions/ConnectBody";
 import { api, type Charset, type FormError, type Protocol, type Session, type SessionForm } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { testForm } from "@/stores/connect";
-import { PORTS, sessionsChanged, useSessions } from "@/stores/sessions";
+import { isSsh, PORTS, sessionsChanged, useSessions } from "@/stores/sessions";
 
 const AUTHS = ["password", "key", "agent", "interactive"] as const;
 const PROTOCOLS = Object.keys(PORTS) as Protocol[];
@@ -48,11 +48,11 @@ function Form({ initial }: { initial: Session }) {
   const set = (change: Partial<Session>) => setSession((session) => ({ ...session, ...change }));
 
   const { auth, protocol } = session;
-  const isFtp = protocol !== "ssh";
+  const isFtp = !isSsh(protocol);
   const hasSecret = auth === "password" || auth === "key";
   const saved = initial.savePassword && initial.auth === auth;
   const folders = [...new Set(sessions.map((s) => s.folder).filter(Boolean))].sort();
-  const jumps = sessions.filter((s) => s.protocol === "ssh" && s.id !== session.id && s.jump !== (session.id || null));
+  const jumps = sessions.filter((s) => isSsh(s.protocol) && s.id !== session.id && s.jump !== (session.id || null));
   const form: SessionForm = { session, port, password: hasSecret ? password : "" };
   const problem = (key: string) => error?.kind === "invalid" && error.problems.includes(key);
 
@@ -76,7 +76,7 @@ function Form({ initial }: { initial: Session }) {
   const setProtocol = (next: Protocol) => {
     // A port of one's own stays.
     if (port.trim() === String(PORTS[protocol])) setPort(String(PORTS[next]));
-    if (next !== "ssh" && auth !== "password") {
+    if (!isSsh(next) && auth !== "password") {
       setPassword("");
       set({ protocol: next, auth: "password" });
     } else set({ protocol: next });

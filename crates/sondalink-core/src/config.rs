@@ -382,7 +382,7 @@ impl AppConfig {
     /// user the name has to be the same.
     pub fn has_login(&self, sessions: &[Session], session: &Session) -> bool {
         self.sessions.iter().any(|known| {
-            known.protocol == session.protocol
+            known.protocol.login() == session.protocol.login()
                 && known.host.eq_ignore_ascii_case(&session.host)
                 && known.port == session.port
                 && match session.user.is_empty() {

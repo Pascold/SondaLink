@@ -19,6 +19,9 @@ pub enum Protocol {
     /// Terminals, and files over SFTP.
     #[default]
     Ssh,
+    /// The same connection, but it opens the files instead of a terminal,
+    /// which not every account has.
+    Sftp,
     /// FTP that starts to encrypt before the login (`AUTH TLS`).
     Ftps,
     /// FTP that encrypts from the first byte, on a port of its own.
@@ -28,13 +31,26 @@ pub enum Protocol {
 }
 
 impl Protocol {
-    fn is_ssh(&self) -> bool {
-        *self == Self::Ssh
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// True if it is a connection over SSH, whatever it opens.
+    pub fn is_ssh(self) -> bool {
+        self.login() == Self::Ssh
+    }
+
+    /// What it logs in with. Two that differ only in what they open share it.
+    pub(crate) fn login(self) -> Self {
+        match self {
+            Self::Sftp => Self::Ssh,
+            other => other,
+        }
     }
 
     pub fn usual_port(self) -> u16 {
         match self {
-            Self::Ssh => SSH_PORT,
+            Self::Ssh | Self::Sftp => SSH_PORT,
             Self::Ftps | Self::Ftp => FTP_PORT,
             Self::FtpsImplicit => IMPLICIT_FTPS_PORT,
         }
@@ -191,7 +207,7 @@ pub struct Session {
     /// The folder of the side panel it is listed in, empty for none.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub folder: String,
-    #[serde(skip_serializing_if = "Protocol::is_ssh")]
+    #[serde(skip_serializing_if = "Protocol::is_default")]
     pub protocol: Protocol,
     pub host: String,
     pub port: u16,
@@ -423,7 +439,7 @@ impl Session {
         let is_url = !scheme.is_empty();
         let (mut protocol, files) = match &*scheme {
             "" | "ssh" => (Protocol::Ssh, false),
-            "sftp" => (Protocol::Ssh, true),
+            "sftp" => (Protocol::Sftp, true),
             "ftp" => (Protocol::Ftp, true),
             "ftps" => (Protocol::Ftps, true),
             _ => return Err(vec![Problem::Address]),
@@ -478,6 +494,7 @@ impl Session {
         let login = |session: &Session| Session {
             name: String::new(),
             folder: String::new(),
+            protocol: session.protocol.login(),
             save_password: false,
             charset: Charset::default(),
             bookmarks: Vec::new(),
@@ -611,8 +628,30 @@ mod tests {
         ] {
             let read = Session::from_address(address).unwrap();
             assert!(read.files);
+            assert_eq!(read.session.protocol, Protocol::Sftp);
             assert_eq!((&*read.session.host, &*read.folder), ("host", folder));
         }
+    }
+
+    #[test]
+    fn files_only_is_still_ssh() {
+        let files = Session {
+            protocol: Protocol::Sftp,
+            auth: Auth::Agent,
+            jump: "0123456789abcdef".into(),
+            ..session()
+        };
+        let checked = files.checked("22").unwrap();
+        assert_eq!((checked.auth, &checked.jump), (Auth::Agent, &files.jump));
+        let text = toml::to_string(&checked).unwrap();
+        assert!(text.contains("protocol = \"sftp\""), "{text}");
+        assert_eq!(toml::from_str::<Session>(&text).unwrap(), checked);
+        let terminal = Session {
+            protocol: Protocol::Ssh,
+            ..checked.clone()
+        };
+        assert!(terminal.same_login(&checked));
+        assert!(!terminal.same_as(&checked));
     }
 
     #[test]

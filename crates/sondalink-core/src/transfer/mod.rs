@@ -19,7 +19,7 @@ use crate::config::TransferConfig;
 use crate::connect::{ConnectError, ErrorKind, Typed};
 use crate::files::local::LocalFs;
 use crate::files::{FileError, FileErrorKind, Kind, Meta, RemoteFs};
-use crate::session::{Protocol, Session};
+use crate::session::Session;
 use crate::worker::{Event, RequestId, Shared, SharedLink, Target};
 
 pub(crate) mod copy;
@@ -450,8 +450,7 @@ impl Hub {
             // Only the user could log in once more, with a code for
             // example. An SSH connection that is there can carry more.
             (Err(error), Some(first))
-                if error.kind == ErrorKind::Cancelled
-                    && first.session.protocol == Protocol::Ssh =>
+                if error.kind == ErrorKind::Cancelled && first.session.protocol.is_ssh() =>
             {
                 first
             }

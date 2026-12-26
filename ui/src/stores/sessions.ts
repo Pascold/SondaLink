@@ -8,7 +8,10 @@ import { changeSettings } from "./settings";
 
 /** The kinds of connections in the order the form offers them, with their
  *  usual ports. FTP without encryption is the last resort. */
-export const PORTS: Record<Protocol, number> = { ssh: 22, ftps: 21, "ftps-implicit": 990, ftp: 21 };
+export const PORTS: Record<Protocol, number> = { ssh: 22, sftp: 22, ftps: 21, "ftps-implicit": 990, ftp: 21 };
+
+/** True for a connection over SSH, whatever it opens. */
+export const isSsh = (protocol: Protocol) => protocol === "ssh" || protocol === "sftp";
 
 interface SessionsStore {
   sessions: Session[];

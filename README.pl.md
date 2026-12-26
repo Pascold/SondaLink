@@ -105,7 +105,9 @@ gdzie zostało zamknięte.
 - **Sesje** to zapisane serwery w panelu bocznym, w folderach i z
   wyszukiwaniem. Nową doda *Plik → Nowa sesja*. Dwuklik albo `Enter` otwiera
   terminal, a dla serwera FTP pliki, `Shift+Enter` pliki, `F2` edytuje,
-  `Delete` usuwa; reszta jest w menu prawego przycisku.
+  `Delete` usuwa; reszta jest w menu prawego przycisku. Sesja z połączeniem
+  *SFTP (tylko pliki)* otwiera pliki zamiast terminala, na przykład na koncie,
+  które terminala nie daje.
 - **Szybkie połączenie** na karcie startowej otwiera terminal na
   `użytkownik@serwer`, `użytkownik@serwer:port` albo
   `ssh://użytkownik@serwer` bez zapisywania sesji, a dla

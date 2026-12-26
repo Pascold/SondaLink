@@ -80,7 +80,7 @@ fn read_session(found: &mut Found, name: &str, value: &str, folder: &str) -> Opt
             if get(6).starts_with('/') {
                 bookmarks.push(name::escape(get(6).as_bytes()));
             }
-            (Protocol::Ssh, get(9))
+            (Protocol::Sftp, get(9))
         }
         _ => return found.skip(name, Reason::Protocol),
     };
@@ -183,6 +183,7 @@ me@host=hunter2\r\n";
 
         let files = get("files");
         assert_eq!((files.port, &*files.user), (22, ""));
+        assert_eq!(files.protocol, Protocol::Sftp);
         assert_eq!(files.bookmarks, ["/srv/www"]);
         assert_eq!(get("old").protocol, Protocol::Ftps);
         assert_eq!(found.sessions.len(), 7);

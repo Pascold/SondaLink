@@ -80,7 +80,7 @@ fn read_server(found: &mut Found, node: Node, folder: &str) -> Option<String> {
             notes.push(Note::NeedsTls);
             Protocol::Ftps
         }
-        "1" => Protocol::Ssh,
+        "1" => Protocol::Sftp,
         "3" => Protocol::FtpsImplicit,
         "4" => Protocol::Ftps,
         "6" => Protocol::Ftp,
