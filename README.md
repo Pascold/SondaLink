@@ -16,6 +16,8 @@ English | [Polski](README.pl.md)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)](#installation)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
 
+<a href="docs/screenshot.png"><img src="docs/screenshot.png" alt="SondaLink with the files of a server next to its terminal" width="820"></a>
+
 </div>
 
 SondaLink is a small, single-file desktop app for working on remote
@@ -23,15 +25,7 @@ machines: a terminal and the files of the server side by side, and a
 transfer queue that keeps going while you work. It needs no installer: its
 window uses the web view the system already has.
 
-> **SondaLink is in early development.** There is no release yet. It
-> saves servers, opens SSH terminals and tunnels, and manages, edits and
-> transfers files over SFTP, FTPS and FTP, and takes over the sessions of other
-> programs. The features below are the plan for version 0.1.0; the
-> [Roadmap](#roadmap) shows which parts are done.
-
 ## Features
-
-Planned for version 0.1.0:
 
 - **Sessions** in folders, with search. Passwords go to the system password
   store (Windows Credential Manager, macOS Keychain, Secret Service on
@@ -71,10 +65,9 @@ Planned for version 0.1.0:
 
 ## Installation
 
-There is no release yet; until then, [build SondaLink from
-source](#building-from-source). The
-[releases](https://github.com/Pascold/SondaLink/releases) will have these
-files:
+Download the file for your system from the
+[latest release](https://github.com/Pascold/SondaLink/releases/latest), or
+[build SondaLink from source](#building-from-source).
 
 | System | File |
 |---|---|
@@ -105,13 +98,12 @@ gh attestation verify sondalink-vX.Y.Z-windows-x86_64.exe --repo Pascold/SondaLi
 ## Usage
 
 The window has a menu, a side panel for the sessions, tabs and a status bar.
-It opens where it was closed. This section grows with the
-[Roadmap](#roadmap).
+It opens where it was closed.
 
 - **Sessions** are the saved servers in the side panel, in folders and with
   search. *File → New session* adds one. A double click or `Enter` opens a
-  terminal, or the files of an FTP server, `Shift+Enter` the files, `F2` edits, `Delete` deletes; the rest
-  is in the menu of the right mouse button.
+  terminal, or the files of an FTP server, `Shift+Enter` the files, `F2` edits,
+  `Delete` deletes; the rest is in the menu of the right mouse button.
 - **Quick connection** on the start tab opens a terminal on `user@server`,
   `user@server:port` or `ssh://user@server` without saving it, and the files
   for `sftp://user@server/folder`, `ftps://` (`ftps://user@server:990` for
@@ -210,9 +202,12 @@ It opens where it was closed. This section grows with the
   without passwords. An import adds its sessions to the ones you have.
 - **Settings** (*File → Settings*): the language, the theme (light, dark or
   the one of the system), the text editor, the font and colours of terminals,
-  the number of connections and speed limits of transfers, and every keyboard
-  shortcut. A
-  change applies and is saved at once.
+  the number of connections and speed limits of transfers, every keyboard
+  shortcut, and whether to look for new versions. A change applies and is
+  saved at once.
+- **New versions**: when there is one, its number shows in the status bar and
+  opens the download page. SondaLink never downloads or installs anything by
+  itself.
 - **Program log** (*Help → Program log*): warnings and errors since the
   start, for bug reports. The log of the run before is kept next to it.
 
@@ -265,8 +260,8 @@ Windows Credential Manager, the macOS Keychain or the Secret Service on
 Linux. Deleting a session deletes its password too.
 
 The web view keeps a folder of its own, with the width of the side panel, the
-size of the queue, the closed session folders, the look of the file panels and the last folder of this
-computer:
+size of the queue, the closed session folders, the look of the file panels and
+the last folder of this computer:
 
 | System | Web view folder |
 |---|---|
@@ -294,12 +289,19 @@ TLS, so such a session insists on it.
 
 ### What SondaLink sends
 
-SondaLink has no telemetry, no account and no server of its own. It connects
-only to the servers you enter, when you ask it to, and to the SSH agent of
-your computer. Transfers use connections of their own to the same servers, two
-unless you change it. With a jump host, each of these connections goes through
-one of its own to that server. An open tunnel passes on what programs send to
-its port. The links in the menu open in your browser.
+SondaLink has no telemetry, no account and no server of its own. It connects to
+the servers you enter, when you ask it to, to the SSH agent of your computer,
+and to GitHub to look for a new version. Transfers use connections of their own
+to the same servers, two unless you change it. With a jump host, each of these
+connections goes through one of its own to that server. An open tunnel passes
+on what programs send to its port. The links in the menu open in your browser.
+
+To look for a new version, SondaLink asks `api.github.com` for the number of
+the latest release, on start and once a day. GitHub sees your IP address and
+the version of SondaLink (see its
+[privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement)),
+and nothing about you, your servers or your files. *File → Settings →
+General* switches it off.
 
 On Windows the window is drawn by Microsoft Edge WebView2, a part of the
 system that can send
@@ -376,7 +378,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 - [x] FTP and FTPS
 - [x] Editing files on the server, tunnels, jump host, folder comparison
 - [x] Import from FileZilla, PuTTY, OpenSSH and MobaXterm
-- [ ] First release `v0.1.0`
+- [x] First release `v0.1.0`
 
 Later: S3.
 

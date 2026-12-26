@@ -16,6 +16,8 @@
 [![Platformy](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)](#instalacja)
 [![PR mile widziane](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
 
+<a href="docs/screenshot.png"><img src="docs/screenshot.png" alt="SondaLink z plikami serwera obok jego terminala" width="820"></a>
+
 </div>
 
 SondaLink to mała, jednoplikowa aplikacja desktopowa do pracy na zdalnych
@@ -23,15 +25,7 @@ maszynach: terminal i pliki serwera obok siebie oraz kolejka przesyłania,
 która działa dalej, gdy pracujesz. Nie potrzebuje instalatora: jej okno
 korzysta z web view, który system już ma.
 
-> **SondaLink jest na wczesnym etapie prac.** Nie ma jeszcze wydania,
-> a program zapisuje serwery, otwiera terminale i tunele SSH oraz przesyła
-> i edytuje pliki i zarządza nimi przez SFTP, FTPS i FTP. Przejmuje też sesje
-> z innych programów. Funkcje poniżej to plan wersji 0.1.0;
-> [Plany](#plany) pokazują, co jest gotowe.
-
 ## Funkcje
-
-Planowane w wersji 0.1.0:
 
 - **Sesje** w folderach, z wyszukiwaniem. Hasła trafiają do systemowego
   magazynu haseł (Menedżer poświadczeń Windows, pęk kluczy macOS, Secret
@@ -72,10 +66,9 @@ Planowane w wersji 0.1.0:
 
 ## Instalacja
 
-Nie ma jeszcze wydania; do tego czasu [zbuduj SondaLink ze
-źródeł](#budowanie-ze-źródeł).
-[Wydania](https://github.com/Pascold/SondaLink/releases) będą miały takie
-pliki:
+Pobierz plik dla swojego systemu z
+[najnowszego wydania](https://github.com/Pascold/SondaLink/releases/latest)
+albo [zbuduj SondaLink ze źródeł](#budowanie-ze-źródeł).
 
 | System | Plik |
 |---|---|
@@ -107,12 +100,12 @@ gh attestation verify sondalink-vX.Y.Z-windows-x86_64.exe --repo Pascold/SondaLi
 ## Użycie
 
 Okno ma menu, panel boczny na sesje, karty i pasek stanu. Otwiera się tam,
-gdzie zostało zamknięte. Ta sekcja będzie rosła razem z [planami](#plany).
+gdzie zostało zamknięte.
 
 - **Sesje** to zapisane serwery w panelu bocznym, w folderach i z
-  wyszukiwaniem. Nową doda *Plik → Nowa sesja*. Dwuklik albo `Enter`
-  otwiera terminal, a dla serwera FTP pliki, `Shift+Enter` pliki, `F2` edytuje, `Delete` usuwa;
-  reszta jest w menu prawego przycisku.
+  wyszukiwaniem. Nową doda *Plik → Nowa sesja*. Dwuklik albo `Enter` otwiera
+  terminal, a dla serwera FTP pliki, `Shift+Enter` pliki, `F2` edytuje,
+  `Delete` usuwa; reszta jest w menu prawego przycisku.
 - **Szybkie połączenie** na karcie startowej otwiera terminal na
   `użytkownik@serwer`, `użytkownik@serwer:port` albo
   `ssh://użytkownik@serwer` bez zapisywania sesji, a dla
@@ -214,8 +207,11 @@ gdzie zostało zamknięte. Ta sekcja będzie rosła razem z [planami](#plany).
   haseł. Import dodaje sesje do tych, które już są.
 - **Ustawienia** (*Plik → Ustawienia*): język, motyw (jasny, ciemny albo
   systemowy), edytor tekstu, czcionka i kolory terminali, liczba połączeń i
-  limity prędkości przesyłania oraz wszystkie skróty klawiszowe. Zmiana działa i zapisuje się
-  od razu.
+  limity prędkości przesyłania, wszystkie skróty klawiszowe oraz to, czy
+  szukać nowych wersji. Zmiana działa i zapisuje się od razu.
+- **Nowe wersje**: gdy jakaś jest, jej numer pojawia się na pasku stanu i
+  otwiera stronę pobierania. SondaLink sam niczego nie pobiera ani nie
+  instaluje.
 - **Dziennik programu** (*Pomoc → Dziennik programu*): ostrzeżenia i błędy od
   uruchomienia, przydatne w zgłoszeniach. Obok zostaje dziennik z
   poprzedniego uruchomienia.
@@ -297,12 +293,20 @@ FileZilla potrafi używać FTP z TLS „jeśli jest dostępne”. SondaLink bez 
 
 ### Co wysyła SondaLink
 
-SondaLink nie ma telemetrii, kont ani własnego serwera. Łączy się tylko z
-serwerami, które podasz, i tylko na Twoje polecenie, oraz z agentem SSH
-na Twoim komputerze. Przesyłanie ma własne połączenia z tymi samymi
-serwerami, dwa, jeśli tego nie zmienisz. Przy hoście pośrednim każde z tych
-połączeń idzie przez osobne połączenie z tym hostem. Otwarty tunel przekazuje
-to, co programy wyślą na jego port. Linki z menu otwierają się w przeglądarce.
+SondaLink nie ma telemetrii, kont ani własnego serwera. Łączy się z serwerami,
+które podasz, na Twoje polecenie, z agentem SSH na Twoim komputerze oraz z
+GitHubem, żeby sprawdzić, czy jest nowa wersja. Przesyłanie ma własne
+połączenia z tymi samymi serwerami, dwa, jeśli tego nie zmienisz. Przy hoście
+pośrednim każde z tych połączeń idzie przez osobne połączenie z tym hostem.
+Otwarty tunel przekazuje to, co programy wyślą na jego port. Linki z menu
+otwierają się w przeglądarce.
+
+Żeby znaleźć nową wersję, SondaLink pyta `api.github.com` o numer najnowszego
+wydania, przy starcie i raz na dobę. GitHub widzi Twój adres IP i wersję
+SondaLink (zobacz jego
+[zasady prywatności](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement)),
+a nic o Tobie, Twoich serwerach ani plikach. Wyłączysz to w *Plik →
+Ustawienia → Ogólne*.
 
 W systemie Windows okno rysuje Microsoft Edge WebView2, część systemu, która
 może wysyłać
@@ -378,7 +382,7 @@ SSH i FTP w kontenerach. Zobacz [CONTRIBUTING.md](CONTRIBUTING.md).
 - [x] FTP i FTPS
 - [x] Edycja plików na serwerze, tunele, host pośredni, porównywanie folderów
 - [x] Import z FileZilli, PuTTY, OpenSSH i MobaXterm
-- [ ] Pierwsze wydanie `v0.1.0`
+- [x] Pierwsze wydanie `v0.1.0`
 
 Później: S3.
 

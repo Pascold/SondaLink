@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-26
+
+The first release.
+
 ### Added
 
 - Cargo workspace with the crates `sondalink-core` (everything that is
@@ -93,5 +97,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Release builds for Windows x86_64, Linux x86_64 and macOS (universal)
   with SHA-256 checksums, build provenance attestations and the licenses of
   the libraries.
+- A notice about new versions: SondaLink asks GitHub for the latest release
+  on start and once a day, which the settings can switch off. It downloads
+  and installs nothing by itself.
 
-[Unreleased]: https://github.com/Pascold/SondaLink/commits/main
+[Unreleased]: https://github.com/Pascold/SondaLink/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Pascold/SondaLink/releases/tag/v0.1.0

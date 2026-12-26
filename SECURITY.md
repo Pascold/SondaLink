@@ -2,8 +2,7 @@
 
 ## Supported versions
 
-Only the latest release receives fixes. There is no release yet; until
-then, problems are fixed on the `main` branch.
+Only the latest release receives fixes.
 
 ## Scope
 
