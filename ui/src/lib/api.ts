@@ -9,6 +9,8 @@ export interface Settings {
   /** `null` follows the system language. */
   language: Language | null;
   theme: Theme;
+  /** Ask GitHub whether there is a newer release. */
+  checkUpdates: boolean;
   /** Keyboard shortcuts changed from their defaults, by command id; ""
    *  for none (see `lib/keymap.ts`). */
   shortcuts: Record<string, string>;
@@ -76,7 +78,13 @@ export interface LogReply {
 
 /** What opens outside of the window: a page in the browser, or the log
  *  file in the file manager. */
-export type Outside = "repository" | "issues" | "log";
+export type Outside = "repository" | "issues" | "release" | "log";
+
+/** A newer release than this program. */
+export interface Release {
+  /** Such as "1.2.3". */
+  version: string;
+}
 
 /** How a server is logged in to. */
 export type Auth = "password" | "key" | "agent" | "interactive";
@@ -484,6 +492,7 @@ export const api = {
   startup: () => invoke<Startup>("startup"),
   texts: (language: Language | null) => invoke<TextsReply>("texts", { language }),
   saveSettings: (settings: Settings) => invoke<void>("save_settings", { settings }),
+  newerRelease: () => invoke<Release | null>("newer_release"),
   openOutside: (target: Outside) => invoke<void>("open_outside", { target }),
   readLog: () => invoke<LogReply>("read_log"),
   logError: (message: string) => invoke<void>("log_error", { message }),

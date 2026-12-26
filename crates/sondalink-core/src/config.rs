@@ -177,6 +177,8 @@ pub struct AppConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub language: Option<Language>,
     pub theme: Theme,
+    /// Ask GitHub whether there is a newer release.
+    pub check_updates: bool,
     /// Keyboard shortcuts changed from their defaults: the id of a command
     /// and its keys, such as `"tab.new" = "mod+shift+n"`. Empty keys mean
     /// the command has no shortcut.
@@ -205,6 +207,7 @@ impl Default for AppConfig {
             config_version: CONFIG_VERSION,
             language: None,
             theme: Theme::default(),
+            check_updates: true,
             shortcuts: BTreeMap::new(),
             bookmarks: Vec::new(),
             editor: String::new(),
@@ -315,6 +318,7 @@ impl AppConfig {
         let added = self.add_sessions(&file.sessions);
         self.language = file.language;
         self.theme = file.theme;
+        self.check_updates = file.check_updates;
         self.terminal = file.terminal;
         self.transfers = file.transfers;
         self.shortcuts = file

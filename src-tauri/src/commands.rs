@@ -92,6 +92,7 @@ impl AppState {
         let mut config = self.config();
         config.language = settings.language;
         config.theme = settings.theme;
+        config.check_updates = settings.check_updates;
         config.terminal = settings.terminal.into();
         config.transfers = settings.transfers.into();
         config.shortcuts = settings
@@ -137,6 +138,7 @@ pub struct Settings {
     /// `None` follows the system language.
     language: Option<Language>,
     theme: Theme,
+    check_updates: bool,
     /// Keyboard shortcuts changed from their defaults (see
     /// [`AppConfig::shortcuts`]).
     shortcuts: BTreeMap<String, String>,
@@ -219,6 +221,7 @@ impl Settings {
         Self {
             language: config.language,
             theme: config.theme,
+            check_updates: config.check_updates,
             shortcuts: config.shortcuts.clone(),
             terminal: config.terminal.clone().into(),
             transfers: config.transfers.into(),
@@ -294,6 +297,7 @@ pub fn texts(language: Option<Language>) -> TextsReply {
 /// Stores the settings in `config.toml`.
 #[tauri::command(async)]
 pub fn save_settings(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     connections: tauri::State<'_, Connections>,
     settings: Settings,
@@ -301,7 +305,12 @@ pub fn save_settings(
     let transfers = settings.transfers.into();
     // They are in use even when they cannot be saved.
     connections.transfers().set(transfers);
-    state.save(settings)
+    let allowed = settings.check_updates && !state.config().check_updates;
+    let saved = state.save(settings);
+    if allowed {
+        crate::updates::look_now(app);
+    }
+    saved
 }
 
 /// What the window can open outside of itself. The web view names one of
@@ -313,6 +322,8 @@ pub enum Outside {
     Repository,
     /// The form for a bug report.
     Issues,
+    /// The page of the latest release.
+    Release,
     /// The log file, in the file manager.
     Log,
 }
@@ -330,6 +341,9 @@ pub fn open_outside(
         Outside::Issues => app
             .opener()
             .open_url(format!("{repository}/issues/new/choose"), None::<&str>),
+        Outside::Release => app
+            .opener()
+            .open_url(format!("{repository}/releases/latest"), None::<&str>),
         Outside::Log => match state.paths() {
             Some(paths) => app.opener().reveal_item_in_dir(paths.log_file()),
             None => return Ok(()),
@@ -349,6 +363,7 @@ mod tests {
         Settings {
             language: Some(Language::Pl),
             theme,
+            check_updates: false,
             shortcuts: BTreeMap::from([
                 ("tab.new".into(), "mod+n".into()),
                 ("odd id".into(), "f1".into()),
@@ -378,6 +393,7 @@ mod tests {
         let kept = Settings::of(&again.config());
         assert_eq!(kept.theme, Theme::Light);
         assert_eq!(kept.language, Some(Language::Pl));
+        assert!(!kept.check_updates);
         assert_eq!(kept.shortcuts.keys().collect::<Vec<_>>(), ["tab.new"]);
         assert_eq!((&*kept.terminal.font, kept.terminal.font_size), ("", 16));
         assert_eq!(kept.transfers.connections, 10);

@@ -1,12 +1,13 @@
-import { CircleAlert, Info, LockOpen, Plug, PlugZap, SquarePen, Waypoints, X } from "lucide-react";
+import { CircleAlert, CircleArrowUp, Info, LockOpen, Plug, PlugZap, SquarePen, Waypoints, X } from "lucide-react";
 
 import type { AppInfo } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { useApp } from "@/stores/app";
+import { openOutside, useApp } from "@/stores/app";
 import { useConnect } from "@/stores/connect";
 import { isUnsent, useEdits } from "@/stores/edits";
 import { useFiles } from "@/stores/files";
+import { useSettings } from "@/stores/settings";
 import { useTabs } from "@/stores/tabs";
 import { useTerminals } from "@/stores/terminals";
 import { showTunnels, useOpenTunnels } from "@/stores/tunnels";
@@ -36,6 +37,26 @@ function EditsButton() {
     <button type="button" onClick={() => useEdits.setState({ shown: true })} className={BUTTON}>
       <SquarePen className={cn("size-3.5", unsent > 0 && "text-warning")} />
       {unsent > 0 ? tf("edits.unsent_count", { count: unsent }) : tf("edits.count", { count: list.length })}
+    </button>
+  );
+}
+
+/** A newer release, if there is one. */
+function UpdateButton({ current }: { current: string }) {
+  const { tf } = useI18n();
+  const release = useApp((s) => s.release);
+  const wanted = useSettings((s) => s.settings.checkUpdates);
+  if (!release || !wanted) return null;
+  const { version } = release;
+  return (
+    <button
+      type="button"
+      onClick={() => openOutside("release")}
+      title={tf("status.update_hint", { version, current })}
+      className={cn(BUTTON, "text-primary")}
+    >
+      <CircleArrowUp className="size-3.5" />
+      {tf("status.update", { version })}
     </button>
   );
 }
@@ -95,6 +116,7 @@ export function StatusBar({ app }: { app: AppInfo }) {
       <span className="ml-auto" />
       <EditsButton />
       <TunnelsButton />
+      <UpdateButton current={app.version} />
       <span className="shrink-0 tabular-nums">
         {app.name} v{app.version}
       </span>

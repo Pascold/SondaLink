@@ -18,6 +18,7 @@ pub mod session;
 pub mod terminal;
 pub mod transfer;
 pub mod tunnel;
+pub mod update;
 pub mod window;
 pub mod worker;
 

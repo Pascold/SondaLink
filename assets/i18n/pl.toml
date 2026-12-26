@@ -48,6 +48,8 @@ editor_system = "systemowy"
 editor_pick = "Wybierz…"
 editor_forget = "Użyj systemowego"
 editor_hint = "Otwiera pliki tekstowe z serwerów. Obrazy i dokumenty otwierają się w programie, który ma dla nich system."
+updates = "Informuj o nowych wersjach"
+updates_hint = "Przy starcie i raz na dobę SondaLink pyta GitHuba o numer najnowszego wydania. GitHub widzi Twój adres IP i wersję SondaLink, a nic o serwerach ani plikach."
 saved_in = "Ustawienia są zapisywane w {path}"
 not_saved = "Zmiany nie są zapisywane: nie ma folderu ustawień albo starego pliku ustawień nie udało się odczytać ani skopiować."
 tab_terminal = "Terminal"
@@ -59,6 +61,8 @@ config_unreadable = "Nie udało się odczytać ani skopiować ustawień. Użyto 
 config_backup = "Nie udało się odczytać ustawień, więc użyto domyślnych. Stary plik zachowano jako {backup}. Szczegóły: {error}"
 config_save_failed = "Nie udało się zapisać ustawień: {error}"
 open_failed = "Nie udało się otworzyć: {error}"
+update = "Nowa wersja {version}"
+update_hint = "Jest już SondaLink {version}, masz {current}. Otwiera stronę pobierania."
 
 [shell]
 sessions = "Sesje"
@@ -76,7 +80,6 @@ dismiss = "Zamknij"
 
 [start]
 tagline = "Lekki, szybki klient SSH, SFTP i FTP w jednym oknie."
-early = "SondaLink jest we wczesnej fazie rozwoju: otwiera terminale i tunele, przesyła i pozwala edytować pliki przez SFTP, FTPS i FTP. Nie ma jeszcze wydania."
 hint = "Te i wszystkie inne skróty, język oraz motyw można zmienić w ustawieniach."
 settings = "Ustawienia"
 shortcuts = "Skróty klawiszowe"

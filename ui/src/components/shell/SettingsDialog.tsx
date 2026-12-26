@@ -2,6 +2,7 @@ import { ArrowDownUp, Keyboard, SlidersHorizontal, SquareTerminal } from "lucide
 import { useRef } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -134,6 +135,18 @@ export function SettingsDialog({ dataFolder }: { dataFolder: string | null }) {
             <p id="settings-editor-hint" className="col-start-2 -mt-2 text-xs text-muted-foreground">
               {t("settings.editor_hint")}
             </p>
+
+            <label className="col-span-2 flex items-start gap-2 text-sm">
+              <Checkbox
+                className="mt-0.5"
+                checked={settings.checkUpdates}
+                onCheckedChange={(on) => changeSettings({ checkUpdates: on === true })}
+              />
+              <span>
+                {t("settings.updates")}
+                <span className="block text-xs text-muted-foreground">{t("settings.updates_hint")}</span>
+              </span>
+            </label>
           </div>
         )}
       </DialogContent>

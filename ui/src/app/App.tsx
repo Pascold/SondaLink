@@ -35,7 +35,7 @@ import { type I18n, I18nContext, makeI18n } from "@/lib/i18n";
 import { keymapOf, useKeymap, useKeysLabels, withKeys } from "@/lib/keymap";
 import { applyTerminalSettings } from "@/lib/terminal";
 import { applyTheme } from "@/lib/theme";
-import { useApp } from "@/stores/app";
+import { listenToUpdates, useApp } from "@/stores/app";
 import { listenToWorker } from "@/stores/connect";
 import { listenToEdits, useEdits } from "@/stores/edits";
 import { loadBookmarks, toggleCompare } from "@/stores/files";
@@ -142,6 +142,7 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
   useEffect(listenToTransfers, []);
   useEffect(listenToEdits, []);
   useEffect(listenToDrops, []);
+  useEffect(listenToUpdates, []);
 
   // The queue is below the files, and elsewhere if there is something in
   // it or the user opened it.

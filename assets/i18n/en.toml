@@ -48,6 +48,8 @@ editor_system = "the one of the system"
 editor_pick = "Choose…"
 editor_forget = "Use the system's"
 editor_hint = "Opens text files of servers. Pictures and documents open in the program the system has for them."
+updates = "Tell me about new versions"
+updates_hint = "On start and once a day SondaLink asks GitHub for the number of the latest release. GitHub sees your IP address and the version of SondaLink, and nothing about your servers or files."
 saved_in = "Settings are saved in {path}"
 not_saved = "Changes are not saved: there is no settings folder, or the old settings file could not be read or copied."
 tab_terminal = "Terminal"
@@ -59,6 +61,8 @@ config_unreadable = "The settings could not be read or copied. Defaults are used
 config_backup = "The settings could not be read, so defaults are used. The old file is kept as {backup}. Details: {error}"
 config_save_failed = "Could not save the settings: {error}"
 open_failed = "Could not open it: {error}"
+update = "New version {version}"
+update_hint = "SondaLink {version} is out, you have {current}. Opens the download page."
 
 [shell]
 sessions = "Sessions"
@@ -76,7 +80,6 @@ dismiss = "Dismiss"
 
 [start]
 tagline = "A lightweight, fast SSH, SFTP and FTP client in one window."
-early = "SondaLink is in early development: it opens terminals and tunnels, and transfers and edits files over SFTP, FTPS and FTP. There is no release yet."
 hint = "These shortcuts and every other one, the language and the theme can be changed in the settings."
 settings = "Settings"
 shortcuts = "Keyboard shortcuts"

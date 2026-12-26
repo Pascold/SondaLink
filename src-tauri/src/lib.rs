@@ -13,6 +13,7 @@ mod terminals;
 mod transfers;
 mod trash;
 mod tunnels;
+mod updates;
 mod window;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -54,6 +55,7 @@ pub fn run() {
         .manage(files::Jobs::default())
         .manage(imports::Imports::default())
         .manage(transfers::Dropped::default())
+        .manage(updates::Updates::default())
         .setup(|app| {
             app.manage(sessions::Connections::start(app.handle().clone())?);
             // The web view shows the window once its theme is applied.
@@ -61,6 +63,7 @@ pub fn run() {
             if let (Some(main), Some(paths)) = (app.get_webview_window("main"), state.paths()) {
                 window::restore(&main, paths);
             }
+            updates::start(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -128,6 +131,7 @@ pub fn run() {
             edits::forget_editor,
             files::bookmarks,
             files::save_bookmarks,
+            updates::newer_release,
             keep_open,
         ])
         .on_page_load(|webview, payload| {

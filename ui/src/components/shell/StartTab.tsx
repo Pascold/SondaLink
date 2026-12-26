@@ -33,7 +33,6 @@ export function StartTab({ app }: { app: AppInfo }) {
         <img src={logo} alt="" className="size-20" draggable={false} />
         <h1 className="text-2xl font-semibold tracking-tight">{app.name}</h1>
         <p className="max-w-md text-muted-foreground">{t("start.tagline")}</p>
-        <p className="max-w-md text-xs text-muted-foreground">{t("start.early")}</p>
         <QuickConnection />
         <div className="flex flex-wrap justify-center gap-2">
           <Button variant="outline" size="sm" onClick={() => newSession()}>
