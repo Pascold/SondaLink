@@ -25,7 +25,8 @@ window uses the web view the system already has.
 
 > **SondaLink is in early development.** There is no release yet. It
 > saves servers, opens SSH terminals and tunnels, and manages, edits and
-> transfers files over SFTP, FTPS and FTP. The features below are the plan for version 0.1.0; the
+> transfers files over SFTP, FTPS and FTP, and takes over the sessions of other
+> programs. The features below are the plan for version 0.1.0; the
 > [Roadmap](#roadmap) shows which parts are done.
 
 ## Features
@@ -199,6 +200,12 @@ It opens where it was closed. This section grows with the
   does not pass, SondaLink says why, shows its fingerprint, and can trust just
   that certificate for that server. It asks again when the certificate
   changes.
+- **Import from another program** (*File* menu, or the start tab): SondaLink
+  lists the sessions of FileZilla, PuTTY, OpenSSH and MobaXterm, and you tick
+  the ones you want. Those you have already are marked. Jump hosts and tunnels
+  come along. Passwords can come only from FileZilla, only if you tick that
+  option, and go straight to the password store of the system. See
+  [below](#what-an-import-reads).
 - **Export and import** (*File* menu): the settings and sessions in one file,
   without passwords. An import adds its sessions to the ones you have.
 - **Settings** (*File → Settings*): the language, the theme (light, dark or
@@ -266,6 +273,24 @@ computer:
 | Windows | `%LOCALAPPDATA%\io.github.pascold.sondalink` |
 | macOS | `~/Library/WebKit/io.github.pascold.sondalink` |
 | Linux | `~/.local/share/io.github.pascold.sondalink` |
+
+### What an import reads
+
+Only when you choose *Show sessions* or a file, and without changing anything:
+
+| Program | Read from | What stays behind |
+|---|---|---|
+| FileZilla | `sitemanager.xml` in its settings folder, or a file it exported | Cloud storage; passwords locked with a master password |
+| PuTTY | `HKEY_CURRENT_USER\Software\SimonTatham\PuTTY\Sessions`; on Linux and macOS `~/.config/putty/sessions` or `~/.putty/sessions` | Telnet, serial and raw connections, and proxies other than SSH |
+| OpenSSH | `~/.ssh/config` and the files it includes, or a file you choose | Patterns such as `Host *.lan`, whose values apply but which are no sessions; other commands in `ProxyCommand` than `ssh`; `Match exec`, which would run a program |
+| MobaXterm | `%APPDATA%\MobaXterm\MobaXterm.ini`, or an exported `.mxtsessions` file | Passwords, RDP, VNC and other kinds, and proxies other than SSH |
+
+To see if there is anything to import, that window looks whether these places
+exist. For OpenSSH hosts without `IdentityFile` it also looks which of the usual
+keys in `~/.ssh` exists. Keys themselves are not read.
+
+FileZilla can use FTP with TLS "if available". SondaLink does not go on without
+TLS, so such a session insists on it.
 
 ### What SondaLink sends
 
@@ -350,7 +375,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 - [x] Transfer engine and queue
 - [x] FTP and FTPS
 - [x] Editing files on the server, tunnels, jump host, folder comparison
-- [ ] Import from FileZilla, PuTTY, OpenSSH and MobaXterm
+- [x] Import from FileZilla, PuTTY, OpenSSH and MobaXterm
 - [ ] First release `v0.1.0`
 
 Later: S3.

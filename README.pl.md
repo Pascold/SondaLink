@@ -25,7 +25,8 @@ korzysta z web view, który system już ma.
 
 > **SondaLink jest na wczesnym etapie prac.** Nie ma jeszcze wydania,
 > a program zapisuje serwery, otwiera terminale i tunele SSH oraz przesyła
-> i edytuje pliki i zarządza nimi przez SFTP, FTPS i FTP. Funkcje poniżej to plan wersji 0.1.0;
+> i edytuje pliki i zarządza nimi przez SFTP, FTPS i FTP. Przejmuje też sesje
+> z innych programów. Funkcje poniżej to plan wersji 0.1.0;
 > [Plany](#plany) pokazują, co jest gotowe.
 
 ## Funkcje
@@ -203,6 +204,12 @@ gdzie zostało zamknięte. Ta sekcja będzie rosła razem z [planami](#plany).
   nie przejdzie, SondaLink podaje powód, pokazuje odcisk i może zaufać tylko
   temu jednemu certyfikatowi dla tego serwera. Zmiana certyfikatu pyta
   ponownie.
+- **Import z innego programu** (menu *Plik* albo karta startowa): SondaLink
+  pokazuje sesje z FileZilli, PuTTY, OpenSSH i MobaXterm, a Ty zaznaczasz te,
+  które chcesz. Te, które już masz, są oznaczone. Hosty pośrednie i tunele
+  przechodzą razem z sesjami. Hasła mogą przyjść tylko z FileZilli, tylko gdy
+  zaznaczysz tę opcję, i trafiają prosto do systemowego magazynu haseł. Zobacz
+  [niżej](#co-czyta-import).
 - **Eksport i import** (menu *Plik*): ustawienia i sesje w jednym pliku, bez
   haseł. Import dodaje sesje do tych, które już są.
 - **Ustawienia** (*Plik → Ustawienia*): język, motyw (jasny, ciemny albo
@@ -269,6 +276,24 @@ zwinięte foldery sesji, wygląd paneli plików i ostatni folder tego komputera:
 | Windows | `%LOCALAPPDATA%\io.github.pascold.sondalink` |
 | macOS | `~/Library/WebKit/io.github.pascold.sondalink` |
 | Linux | `~/.local/share/io.github.pascold.sondalink` |
+
+### Co czyta import
+
+Tylko po wybraniu *Pokaż sesje* albo pliku, i niczego nie zmienia:
+
+| Program | Skąd | Co zostaje |
+|---|---|---|
+| FileZilla | `sitemanager.xml` w folderze jej ustawień albo plik przez nią wyeksportowany | Magazyny w chmurze; hasła zamknięte hasłem głównym |
+| PuTTY | `HKEY_CURRENT_USER\Software\SimonTatham\PuTTY\Sessions`; na Linuksie i macOS `~/.config/putty/sessions` albo `~/.putty/sessions` | Telnet, port szeregowy i połączenia surowe oraz proxy inne niż SSH |
+| OpenSSH | `~/.ssh/config` i pliki, które dołącza, albo wskazany plik | Wzorce takie jak `Host *.lan`: ich wartości działają, ale same nie są sesjami; polecenia w `ProxyCommand` inne niż `ssh`; `Match exec`, które uruchamia program |
+| MobaXterm | `%APPDATA%\MobaXterm\MobaXterm.ini` albo wyeksportowany plik `.mxtsessions` | Hasła, RDP, VNC i inne rodzaje oraz proxy inne niż SSH |
+
+Żeby wiedzieć, czy jest co importować, to okno sprawdza, czy te miejsca
+istnieją. Dla hostów OpenSSH bez `IdentityFile` sprawdza też, który ze zwykłych
+kluczy w `~/.ssh` istnieje. Samych kluczy nie czyta.
+
+FileZilla potrafi używać FTP z TLS „jeśli jest dostępne”. SondaLink bez TLS nie
+łączy się dalej, więc taka sesja go wymaga.
 
 ### Co wysyła SondaLink
 
@@ -352,7 +377,7 @@ SSH i FTP w kontenerach. Zobacz [CONTRIBUTING.md](CONTRIBUTING.md).
 - [x] Silnik przesyłania i kolejka
 - [x] FTP i FTPS
 - [x] Edycja plików na serwerze, tunele, host pośredni, porównywanie folderów
-- [ ] Import z FileZilli, PuTTY, OpenSSH i MobaXterm
+- [x] Import z FileZilli, PuTTY, OpenSSH i MobaXterm
 - [ ] Pierwsze wydanie `v0.1.0`
 
 Później: S3.

@@ -71,6 +71,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   meanwhile, it asks. Changes that were not sent survive closing the program.
 - Comparing the two folders of a files tab by names, sizes and dates, and
   selecting what is missing or newer.
+- Import of sessions from FileZilla, PuTTY, OpenSSH and MobaXterm, with a
+  choice of what to take. Folders, keys, jump hosts and tunnels come along.
+  Saved passwords come only from FileZilla and only when asked for, straight
+  into the password store of the system.
 - Moving files into another folder by dragging them onto it.
 - File names that are not valid UTF-8 stay as they are on the server.
   Characters that could disguise a name are shown as a sign.
