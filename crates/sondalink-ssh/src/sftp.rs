@@ -57,6 +57,10 @@ const SAFE_PIECE: u32 = 32 * 1024;
 const LARGEST_READ: u32 = 128 * 1024;
 const LARGEST_WRITE: u32 = 128 * 1024;
 
+/// The most names taken from one folder. A server that never comes to an end
+/// must not fill the memory.
+const MOST_ENTRIES: usize = 4_000_000;
+
 fn no_files(detail: impl ToString) -> ConnectError {
     ConnectError::new(ErrorKind::NoFiles, detail)
 }
@@ -183,6 +187,9 @@ impl Sftp {
             }
             if end {
                 return Ok(entries);
+            }
+            if entries.len() > MOST_ENTRIES {
+                return Err(Error::Limited("the list has no end".into()));
             }
             pieces = (pieces * 2).min(PIECES_AT_ONCE);
         }
