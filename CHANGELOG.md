@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-28
+
 ### Added
 
 - Start folders: a session can name the folder of the server and the one of
@@ -22,6 +24,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Saved commands (`Ctrl+Shift+S`, *Terminal* menu): keep the commands you type
   often, find one and put it into the terminal. It runs only when you press
   `Enter` there.
+
+### Fixed
+
+- The question whether to trust a server opens in a window of its own when
+  the panel is too small for all of it, such as in a small window with the
+  transfer queue open.
+
+### Security
+
+- `zbus` 5.19.1, which reaches the password store on Linux: a crafted message
+  could cut the program off from D-Bus (RUSTSEC-2026-0724).
 
 ## [0.1.0] - 2026-12-26
 
@@ -119,5 +132,6 @@ The first release.
   on start and once a day, which the settings can switch off. It downloads
   and installs nothing by itself.
 
-[Unreleased]: https://github.com/Pascold/SondaLink/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Pascold/SondaLink/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Pascold/SondaLink/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Pascold/SondaLink/releases/tag/v0.1.0

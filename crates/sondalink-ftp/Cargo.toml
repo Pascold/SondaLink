@@ -16,7 +16,7 @@ log = { version = "0.4", features = ["max_level_debug"] }
 ring = { version = "0.17.14", default-features = false }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 socket2 = "0.6.7"
-sondalink-core = { version = "0.1.0", path = "../sondalink-core" }
+sondalink-core = { version = "0.2.0", path = "../sondalink-core" }
 suppaftp = { version = "13.1.0", default-features = false, features = ["tokio-rustls-ring", "deprecated"] }
 thiserror = "2.0.24"
 tokio = { version = "1.55", features = ["net", "rt", "sync", "time", "io-util"] }

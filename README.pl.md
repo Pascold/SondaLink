@@ -32,6 +32,10 @@ korzysta z web view, który system już ma.
   Service na Linuksie), nigdy do pliku.
 - **Terminal SSH** z kartami i podziałem okna. Logowanie hasłem, kluczem,
   przez agenta SSH albo kodem jednorazowym, także przez host pośredni.
+- **Wygodne powroty**: sesja ma foldery startowe, polecenie po połączeniu i
+  kolor, a karty z ostatniego razu czekają na kliknięcie.
+- **Zapisane polecenia**, które znajdujesz i wstawiasz, a które nigdy nie
+  uruchamiają się same.
 - **Pliki obok terminala**: panel SFTP tego samego serwera albo dwa panele,
   lokalny i zdalny.
 - **Edycja plików serwera** w programie na Twoim komputerze. SondaLink odsyła
@@ -108,6 +112,15 @@ gdzie zostało zamknięte.
   `Delete` usuwa; reszta jest w menu prawego przycisku. Sesja z połączeniem
   *SFTP (tylko pliki)* otwiera pliki zamiast terminala, na przykład na koncie,
   które terminala nie daje.
+  - *Po połączeniu* w jej formularzu: foldery serwera i tego komputera, w
+    których otwierają się pliki, oraz polecenie wpisywane w każdym jej nowym
+    terminalu, na przykład `tmux attach`. `Ctrl+C`, zanim się wpisze, je
+    zatrzymuje. Jest zapisane jawnie w `config.toml`, więc bez haseł.
+  - Kolor oznacza jej karty, żeby nie pomylić serwera produkcyjnego z
+    testowym.
+- **Karty z ostatniego razu** wracają po uruchomieniu SondaLink, dla
+  zapisanych sesji i z ich folderami. Każda łączy się dopiero po kliknięciu
+  *Połącz*. Można to wyłączyć w ustawieniach.
 - **Szybkie połączenie** na karcie startowej otwiera terminal na
   `użytkownik@serwer`, `użytkownik@serwer:port` albo
   `ssh://użytkownik@serwer` bez zapisywania sesji, a dla
@@ -186,6 +199,10 @@ gdzie zostało zamknięte.
   przycisk myszy; w programie, który używa myszy, przytrzymaj `Shift`.
   SondaLink pyta przed wklejeniem kilku wierszy, które powłoka uruchomiłaby
   od razu.
+- **Zapisane polecenia** (`Ctrl+Shift+S` albo menu *Terminal*): wpisz
+  kawałek, żeby znaleźć, `Enter` wstawia polecenie do terminala, a uruchamia
+  je dopiero `Enter` w terminalu. Przy kilku wierszach SondaLink pyta jak
+  przy każdym wklejaniu. One też są zapisane jawnie w `config.toml`.
 - **Linki** w terminalu otwiera `Ctrl`+kliknięcie, tylko `http` i `https`.
 - **Logowanie**: hasłem, plikiem klucza (OpenSSH, PEM albo PuTTY `.ppk`),
   przez agenta SSH albo odpowiedziami na pytania serwera, na przykład o kod
@@ -206,11 +223,13 @@ gdzie zostało zamknięte.
   zaznaczysz tę opcję, i trafiają prosto do systemowego magazynu haseł. Zobacz
   [niżej](#co-czyta-import).
 - **Eksport i import** (menu *Plik*): ustawienia i sesje w jednym pliku, bez
-  haseł. Import dodaje sesje do tych, które już są.
+  haseł. Import dodaje sesje i zapisane polecenia do tych, które już są.
+  Pomija polecenia, które sesje wpisują po połączeniu, bo plik może być od
+  kogoś innego.
 - **Ustawienia** (*Plik → Ustawienia*): język, motyw (jasny, ciemny albo
   systemowy), edytor tekstu, czcionka i kolory terminali, liczba połączeń i
-  limity prędkości przesyłania, wszystkie skróty klawiszowe oraz to, czy
-  szukać nowych wersji. Zmiana działa i zapisuje się od razu.
+  limity prędkości przesyłania, wszystkie skróty klawiszowe, to, czy
+  wracają karty z ostatniego razu, oraz to, czy szukać nowych wersji. Zmiana działa i zapisuje się od razu.
 - **Nowe wersje**: gdy jakaś jest, jej numer pojawia się na pasku stanu i
   otwiera stronę pobierania. SondaLink sam niczego nie pobiera ani nie
   instaluje.
@@ -228,6 +247,7 @@ gdzie zostało zamknięte.
 | `Ctrl+Shift+C`, `Ctrl+Shift+V` | Kopiuj z terminala, wklej do niego |
 | `Ctrl+Shift+F` | Znajdź w terminalu |
 | `Ctrl+Shift+D`, `Ctrl+Shift+O` | Podziel terminal, przejdź do drugiego |
+| `Ctrl+Shift+S` | Zapisane polecenia |
 | `Ctrl+Shift+E` | Pokaż lub ukryj pliki obok terminala |
 | `Ctrl+Shift+J` | Pokaż lub ukryj kolejkę przesyłania |
 | `Ctrl+Shift+K` | Porównaj foldery w karcie z plikami |
@@ -249,7 +269,7 @@ Na macOS zamiast `Ctrl` jest `Cmd`.
 
 | Plik | Zawartość |
 |---|---|
-| `config.toml` | Ustawienia, sesje i zakładki, bez haseł |
+| `config.toml` | Ustawienia, sesje, zakładki i zapisane polecenia, bez haseł |
 | `config.toml.bak` | Kopia ustawień, których nie udało się odczytać |
 | `known_hosts.toml` | Serwery, którym ufasz, z odciskami kluczy i certyfikatów |
 | `queue.json` | Niezakończone przesyłanie: nazwy, foldery i serwery, bez haseł |
@@ -267,7 +287,8 @@ poświadczeń Windows, w pęku kluczy macOS albo w Secret Service na Linuksie.
 Usunięcie sesji usuwa też jej hasło.
 
 Web view ma własny folder, w nim szerokość panelu bocznego, wysokość kolejki,
-zwinięte foldery sesji, wygląd paneli plików i ostatni folder tego komputera:
+zwinięte foldery sesji, wygląd paneli plików, ostatni folder tego komputera oraz
+otwarte karty zapisanych sesji z ich folderami:
 
 | System | Folder web view |
 |---|---|
@@ -385,6 +406,7 @@ SSH i FTP w kontenerach. Zobacz [CONTRIBUTING.md](CONTRIBUTING.md).
 - [x] Edycja plików na serwerze, tunele, host pośredni, porównywanie folderów
 - [x] Import z FileZilli, PuTTY, OpenSSH i MobaXterm
 - [x] Pierwsze wydanie `v0.1.0`
+- [x] Foldery startowe, polecenia, kolory, karty z ostatniego razu
 
 Później: S3.
 

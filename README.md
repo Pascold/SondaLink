@@ -32,6 +32,10 @@ window uses the web view the system already has.
   Linux), never to a file.
 - **SSH terminal** with tabs and split view. Log in with a password, a key,
   an SSH agent or a one-time code, also through a jump host.
+- **Made for coming back**: a session has its start folders, a command after
+  connecting and a colour, and the tabs of last time wait for a click.
+- **Saved commands** that you find and insert, and that never run by
+  themselves.
 - **Files next to the terminal**: the SFTP panel of the same server, or two
   panels, local and remote.
 - **Editing files of the server** in a program of your computer. SondaLink
@@ -106,6 +110,14 @@ It opens where it was closed.
   `Delete` deletes; the rest is in the menu of the right mouse button. With
   *SFTP (files only)* as its connection, a session opens the files instead of
   a terminal, for accounts that have none.
+  - *After connecting* in its form: the folders of the server and of this
+    computer that its files open in, and a command typed into each of its
+    new terminals, such as `tmux attach`. `Ctrl+C` before it is typed stops
+    it. It is kept readable in `config.toml`: no passwords there.
+  - Its colour marks its tabs, to tell a production server from a test one.
+- **Tabs of last time** come back when SondaLink starts, for saved sessions,
+  with their folders. Each connects only when you click *Connect*. The
+  settings can turn this off.
 - **Quick connection** on the start tab opens a terminal on `user@server`,
   `user@server:port` or `ssh://user@server` without saving it, and the files
   for `sftp://user@server/folder`, `ftps://` (`ftps://user@server:990` for
@@ -181,6 +193,10 @@ It opens where it was closed.
 - **Copy and paste** with `Ctrl+Shift+C` and `Ctrl+Shift+V` or the right mouse
   button; in a program that uses the mouse, hold `Shift`. SondaLink asks
   before it pastes several lines that the shell would run at once.
+- **Saved commands** (`Ctrl+Shift+S` or the *Terminal* menu): type to find
+  one, `Enter` puts it into the terminal, and it runs when you press `Enter`
+  there. Several lines are asked about like any other paste. They are kept
+  readable in `config.toml` too.
 - **Links** in a terminal open with `Ctrl`+click, only `http` and `https`.
 - **Login**: with a password, a key file (OpenSSH, PEM or PuTTY `.ppk`), an
   SSH agent, or answers to the questions of the server, such as a one-time
@@ -201,11 +217,14 @@ It opens where it was closed.
   option, and go straight to the password store of the system. See
   [below](#what-an-import-reads).
 - **Export and import** (*File* menu): the settings and sessions in one file,
-  without passwords. An import adds its sessions to the ones you have.
+  without passwords. An import adds its sessions and saved commands to the
+  ones you have. It leaves out the commands sessions type after connecting,
+  as the file may come from someone else.
 - **Settings** (*File → Settings*): the language, the theme (light, dark or
   the one of the system), the text editor, the font and colours of terminals,
   the number of connections and speed limits of transfers, every keyboard
-  shortcut, and whether to look for new versions. A change applies and is
+  shortcut, whether the tabs of last time come back, and whether to look for
+  new versions. A change applies and is
   saved at once.
 - **New versions**: when there is one, its number shows in the status bar and
   opens the download page. SondaLink never downloads or installs anything by
@@ -223,6 +242,7 @@ It opens where it was closed.
 | `Ctrl+Shift+C`, `Ctrl+Shift+V` | Copy from the terminal, paste into it |
 | `Ctrl+Shift+F` | Find in the terminal |
 | `Ctrl+Shift+D`, `Ctrl+Shift+O` | Split the terminal, go to the other one |
+| `Ctrl+Shift+S` | Saved commands |
 | `Ctrl+Shift+E` | Show or hide the files beside the terminal |
 | `Ctrl+Shift+J` | Show or hide the transfer queue |
 | `Ctrl+Shift+K` | Compare the two folders of a files tab |
@@ -244,7 +264,7 @@ On macOS it is `Cmd` instead of `Ctrl`.
 
 | File | Contents |
 |---|---|
-| `config.toml` | Settings, sessions and bookmarks, without passwords |
+| `config.toml` | Settings, sessions, bookmarks and saved commands, without passwords |
 | `config.toml.bak` | A copy of settings that could not be read |
 | `known_hosts.toml` | The servers you trust, with the fingerprints of their keys and certificates |
 | `queue.json` | Transfers that are not complete: names, folders and servers, without passwords |
@@ -262,8 +282,9 @@ Windows Credential Manager, the macOS Keychain or the Secret Service on
 Linux. Deleting a session deletes its password too.
 
 The web view keeps a folder of its own, with the width of the side panel, the
-size of the queue, the closed session folders, the look of the file panels and
-the last folder of this computer:
+size of the queue, the closed session folders, the look of the file panels,
+the last folder of this computer, and the open tabs of saved sessions with
+their folders:
 
 | System | Web view folder |
 |---|---|
@@ -381,6 +402,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 - [x] Editing files on the server, tunnels, jump host, folder comparison
 - [x] Import from FileZilla, PuTTY, OpenSSH and MobaXterm
 - [x] First release `v0.1.0`
+- [x] Start folders, commands, colours, tabs of last time
 
 Later: S3.
 
