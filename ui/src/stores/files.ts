@@ -42,7 +42,9 @@ export interface Panel {
    *  comes late is not taken for the newest. */
   turn: number;
   loading: boolean;
-  error: FileError | null;
+  /** What went wrong; `missed` is the first folder, if the home folder is
+   *  shown because that one could not be opened. */
+  error: (FileError & { missed?: string }) | null;
   /** Folders visited, and which of them is shown. */
   history: string[];
   at: number;
@@ -286,10 +288,10 @@ async function openFirst(id: string, { folder, exact }: First) {
   await (exact ? goExact(id, folder) : goTo(id, folder));
   const panel = panelOf(id);
   if (!folder || !panel?.error || panel.error.closed || panel.listing) return;
-  const { key, detail, closed } = panel.error;
+  const { error } = panel;
   await goTo(id, "");
   const now = panelOf(id);
-  if (now?.listing && !now.error) changePanel(id, { error: { key, detail: `${folder}: ${detail}`, closed } });
+  if (now?.listing && !now.error) changePanel(id, { error: { ...error, missed: folder } });
 }
 
 /** The folders of a tab of last time, and which one it is. */

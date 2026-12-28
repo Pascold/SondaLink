@@ -263,7 +263,7 @@ function Shown({ id, title, other, pane, onClose, panel }: Props & { panel: Pane
         <div role="alert" className="flex shrink-0 items-start gap-2 border-b bg-destructive/10 px-2.5 py-1.5 text-xs">
           <CircleX className="mt-0.5 size-3.5 shrink-0 text-destructive" />
           <div className="min-w-0 flex-1 wrap-anywhere">
-            {t(error.key)}
+            {error.missed ? tf("files.first_missed", { folder: shownName(error.missed) }) : t(error.key)}
             {error.detail && (
               <details className="text-muted-foreground">
                 <summary className="cursor-default">{t("connect.details")}</summary>

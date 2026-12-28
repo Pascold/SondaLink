@@ -418,6 +418,7 @@ delete_title = "Delete “{name}”?"
 [files]
 title = "Files"
 of = "Files: {name}"
+first_missed = "“{folder}” could not be opened, so this is the home folder."
 panel = "Files beside the terminal"
 show = "Show the files beside the terminal"
 hide = "Hide the files"

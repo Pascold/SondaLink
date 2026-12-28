@@ -418,6 +418,7 @@ delete_title = "Usunąć „{name}”?"
 [files]
 title = "Pliki"
 of = "Pliki: {name}"
+first_missed = "Nie udało się otworzyć „{folder}”, więc to jest folder domowy."
 panel = "Pliki obok terminala"
 show = "Pokaż pliki obok terminala"
 hide = "Ukryj pliki"
