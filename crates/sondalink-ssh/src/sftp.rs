@@ -1,5 +1,6 @@
 //! Files on a server over SFTP.
 
+use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -171,30 +172,35 @@ fn entry(file: &File) -> Option<Entry> {
     Some(Entry::new(name, meta))
 }
 
-impl Sftp {
-    /// Reads an open folder to its end.
-    async fn entries(&self, handle: &russh_sftp::protocol::SftpHandle) -> SftpResult<Vec<Entry>> {
-        let mut entries = Vec::new();
-        let mut pieces = 1;
-        loop {
-            let mut end = false;
-            for piece in join_all((0..pieces).map(|_| self.session.readdir(handle.clone()))).await {
-                match piece {
-                    Ok(piece) => entries.extend(piece.files.iter().filter_map(entry)),
-                    Err(Error::Status(s)) if s.status_code == StatusCode::Eof => end = true,
-                    Err(error) => return Err(error),
-                }
+/// Reads an open folder to its end, about `most` names at most. `read` asks
+/// for its next piece.
+async fn entries<F, A>(most: usize, read: F) -> SftpResult<Vec<Entry>>
+where
+    F: Fn() -> A,
+    A: Future<Output = SftpResult<Name>>,
+{
+    let mut entries = Vec::new();
+    let mut pieces = 1;
+    loop {
+        let mut end = false;
+        for piece in join_all((0..pieces).map(|_| read())).await {
+            match piece {
+                Ok(piece) => entries.extend(piece.files.iter().filter_map(entry)),
+                Err(Error::Status(s)) if s.status_code == StatusCode::Eof => end = true,
+                Err(error) => return Err(error),
             }
-            if end {
-                return Ok(entries);
-            }
-            if entries.len() > MOST_ENTRIES {
-                return Err(Error::Limited("the list has no end".into()));
-            }
-            pieces = (pieces * 2).min(PIECES_AT_ONCE);
         }
+        if end {
+            return Ok(entries);
+        }
+        if entries.len() > most {
+            return Err(Error::Limited("the list has no end".into()));
+        }
+        pieces = (pieces * 2).min(PIECES_AT_ONCE);
     }
+}
 
+impl Sftp {
     async fn pieces(&self) -> Pieces {
         let ask = || async {
             let mut pieces = Pieces {
@@ -292,7 +298,7 @@ impl RemoteFs for Sftp {
                 );
             }
         };
-        let entries = self.entries(&handle).await;
+        let entries = entries(MOST_ENTRIES, || self.session.readdir(handle.clone())).await;
         if let Err(error) = self.session.close(handle).await {
             tracing::debug!("a folder was not closed: {error}");
         }
@@ -381,5 +387,49 @@ impl RemoteFs for Sftp {
         let ended = ending.wait_for(Option::is_some).await;
         let error = ended.ok().and_then(|error| error.clone());
         error.unwrap_or_else(|| ConnectError::new(ErrorKind::Closed, ""))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use russh_sftp::protocol::Status;
+
+    use super::*;
+
+    /// Reads a folder that gives ten names at a time, `pieces` times. Tells
+    /// also how often it was asked.
+    async fn read(most: usize, pieces: usize) -> (SftpResult<Vec<Entry>>, usize) {
+        let asked = Cell::new(0);
+        let result = entries(most, || {
+            let piece = asked.replace(asked.get() + 1);
+            async move {
+                if piece >= pieces {
+                    return Err(Error::Status(Status {
+                        id: 0,
+                        status_code: StatusCode::Eof,
+                        error_message: String::new(),
+                        language_tag: String::new(),
+                    }));
+                }
+                let file = |n| File::new(format!("{piece}-{n}"), FileAttributes::empty());
+                let files = (0..10).map(file).collect();
+                Ok(Name { id: 0, files })
+            }
+        })
+        .await;
+        (result, asked.get())
+    }
+
+    #[tokio::test]
+    async fn a_folder_without_an_end_is_given_up() {
+        let (whole, _) = read(1000, 50).await;
+        assert_eq!(whole.unwrap().len(), 500);
+
+        let (endless, asked) = read(1000, usize::MAX).await;
+        assert!(matches!(endless, Err(Error::Limited(_))), "{endless:?}");
+        // It stops right after the limit.
+        assert!(asked <= 100 + PIECES_AT_ONCE, "{asked}");
     }
 }
