@@ -22,6 +22,12 @@ const FONTS = '"Cascadia Mono", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", 
 /** A resize goes to the server when the window stopped changing this long. */
 const RESIZE_DELAY = 80;
 
+/** The command of a session is typed when the shell has been silent for
+ *  `QUIET`, but not later than `PATIENCE` after the connection. Typed
+ *  earlier it would show up twice, above the prompt and behind it. */
+const QUIET = 250;
+const PATIENCE = 4000;
+
 /** The longest text a server may put into the clipboard, in base64. */
 const LARGEST_CLIPBOARD = 1 << 20;
 
@@ -178,6 +184,10 @@ export class TerminalView {
   private resizing: number | undefined;
   private typed: { data: string; binary: boolean }[] = [];
   private sending = false;
+  /** The command that waits for the shell, and until when. */
+  private first: { command: string; latest: number; timer: number } | null = null;
+  /** The connection that wrote something last. */
+  private heard: number | null = null;
   private settings: TerminalSettings;
   private readonly events: TerminalEvents;
 
@@ -227,6 +237,11 @@ export class TerminalView {
     // The shortcuts of the window are not for the server. Ctrl+6 is: vim
     // changes files with it, and there is no other key for it.
     this.term.attachCustomKeyEventHandler((event) => {
+      if (this.first && event.type === "keydown" && !["Control", "Shift", "Alt", "Meta"].includes(event.key)) {
+        // Nothing the user types gets in front of it, but Ctrl+C is a no.
+        if (event.ctrlKey && event.key.toLowerCase() === "c") this.dropFirst();
+        else this.typeFirst();
+      }
       const keys = eventKeys(event);
       if (!keys) return true;
       if (keys === "mod+6") {
@@ -329,21 +344,48 @@ export class TerminalView {
   /** Shows output of connection `request`, and tells the Rust side when it
    *  is on the screen, so it never sends more than can be shown. */
   write(request: number, data: ArrayBuffer) {
+    this.heard = request;
+    this.waitForQuiet();
     this.term.write(new Uint8Array(data), () => {
       api.terminalShown(request, data.byteLength).catch(() => {});
     });
   }
 
-  /** The connection is open: the terminal takes input now. */
-  connected(request: number) {
+  /** The connection is open: the terminal takes input now. `command` is
+   *  typed as soon as the shell waits for one. */
+  connected(request: number, command: string) {
     this.request = request;
     this.sendSize();
+    this.dropFirst();
+    if (!command) return;
+    const timer = window.setTimeout(() => this.typeFirst(), PATIENCE);
+    this.first = { command, latest: performance.now() + PATIENCE, timer };
+    if (this.heard === request) this.waitForQuiet();
+  }
+
+  private waitForQuiet() {
+    if (!this.first) return;
+    window.clearTimeout(this.first.timer);
+    const wait = Math.max(0, Math.min(QUIET, this.first.latest - performance.now()));
+    this.first.timer = window.setTimeout(() => this.typeFirst(), wait);
+  }
+
+  private typeFirst() {
+    const command = this.first?.command;
+    this.dropFirst();
+    if (command) this.type(`${command}\r`, false);
+  }
+
+  private dropFirst() {
+    window.clearTimeout(this.first?.timer);
+    this.first = null;
   }
 
   /** The connection is gone; the screen stays. */
   disconnected() {
     this.request = null;
     this.typed = [];
+    this.dropFirst();
   }
 
   /** Makes room below what a former connection left. The screen of a
@@ -389,6 +431,7 @@ export class TerminalView {
       this.events.confirmPaste(clean);
       return;
     }
+    this.typeFirst();
     this.term.paste(clean);
     this.term.focus();
   }
@@ -402,6 +445,7 @@ export class TerminalView {
 
   /** Types text without running it. */
   insert(text: string) {
+    this.typeFirst();
     this.type(text, false);
     this.term.focus();
   }
@@ -440,6 +484,7 @@ export class TerminalView {
   dispose() {
     views.delete(this);
     window.clearTimeout(this.resizing);
+    this.dropFirst();
     this.observer.disconnect();
     this.webgl?.dispose();
     this.webgl = null;

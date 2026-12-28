@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
-use sondalink_core::config::AppConfig;
+use sondalink_core::config::{self, AppConfig};
 use sondalink_core::connect::{
     change_known_hosts, Answer, ConnectError, Connector, Context, Login, Typed,
 };
@@ -138,6 +138,7 @@ pub struct SessionView {
     charset: Charset,
     remote_folder: String,
     local_folder: String,
+    command: String,
     bookmarks: Vec<String>,
     tunnels: Vec<TunnelView>,
 }
@@ -160,6 +161,7 @@ impl From<&Session> for SessionView {
             charset: session.charset,
             remote_folder: session.remote_folder,
             local_folder: session.local_folder,
+            command: session.command,
             bookmarks: session.bookmarks,
             tunnels: session.tunnels.into_iter().map(TunnelView::from).collect(),
         }
@@ -183,6 +185,7 @@ impl From<SessionView> for Session {
             charset: view.charset,
             remote_folder: view.remote_folder,
             local_folder: view.local_folder,
+            command: view.command,
             bookmarks: view.bookmarks,
             tunnels: view.tunnels.into_iter().map(Tunnel::from).collect(),
         }
@@ -236,6 +239,8 @@ pub struct Saved {
 #[derive(Debug, Serialize)]
 pub struct Imported {
     added: usize,
+    /// Commands of sessions that were left out.
+    commands: usize,
     sessions: Vec<SessionView>,
     settings: Settings,
 }
@@ -309,10 +314,14 @@ impl AppState {
             tracing::warn!("cannot import {}: {error}", path.display());
             self.message("session.import_failed", &error)
         })?;
-        self.change_config(|config| Imported {
-            added: config.import(file),
-            sessions: views(config),
-            settings: Settings::of(config),
+        self.change_config(|config| {
+            let config::Imported { added, commands } = config.import(file);
+            Imported {
+                added,
+                commands,
+                sessions: views(config),
+                settings: Settings::of(config),
+            }
         })
     }
 }

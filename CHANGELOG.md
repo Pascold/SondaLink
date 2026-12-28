@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Start folders: a session can name the folder of the server and the one of
   this computer that its file panels open first.
+- A command after connecting, such as `tmux attach` or `cd project`: a session
+  can have one that is typed into each of its new terminals. An import of
+  settings leaves it out and says so, as the file may come from someone else.
 
 ## [0.1.0] - 2026-12-26
 

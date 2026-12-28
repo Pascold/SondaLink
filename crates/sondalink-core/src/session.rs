@@ -231,6 +231,9 @@ pub struct Session {
     pub remote_folder: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub local_folder: String,
+    /// Typed into every new terminal, with Enter; empty for nothing.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub command: String,
     /// Folders of the server the user comes back to.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub bookmarks: Vec<String>,
@@ -256,6 +259,7 @@ impl Default for Session {
             charset: Charset::default(),
             remote_folder: String::new(),
             local_folder: String::new(),
+            command: String::new(),
             bookmarks: Vec::new(),
             tunnels: Vec::new(),
         }
@@ -407,6 +411,10 @@ impl Session {
             },
             remote_folder: clean_line(&self.remote_folder),
             local_folder: clean_line(&self.local_folder),
+            command: match self.protocol {
+                Protocol::Ssh => clean_line(&self.command),
+                _ => String::new(),
+            },
             bookmarks: sane_bookmarks(self.bookmarks.clone()),
             tunnels: match is_ssh {
                 true => self.tunnels.clone(),
@@ -524,6 +532,7 @@ impl Session {
         Session {
             remote_folder: String::new(),
             local_folder: String::new(),
+            command: String::new(),
             bookmarks: Vec::new(),
             ..self.clone()
         }
@@ -753,6 +762,19 @@ mod tests {
         assert!(checked.same_login(&without));
         assert!(checked.is_copy_of(&without));
         assert!(!checked.same_as(&without));
+    }
+
+    #[test]
+    fn a_command_is_one_line_for_a_terminal() {
+        let with = |protocol| Session {
+            protocol,
+            command: " cd /srv\r\nls\u{1b} ".into(),
+            ..session()
+        };
+        let command = |protocol| with(protocol).checked("22").unwrap().command;
+        assert_eq!(command(Protocol::Ssh), "cd /srvls");
+        assert_eq!(command(Protocol::Sftp), "");
+        assert_eq!(command(Protocol::Ftps), "");
     }
 
     #[test]

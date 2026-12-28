@@ -218,6 +218,15 @@ impl Default for AppConfig {
     }
 }
 
+/// What [`AppConfig::import`] took.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Imported {
+    /// Sessions that were not here.
+    pub added: usize,
+    /// How many of them came without their command.
+    pub commands: usize,
+}
+
 /// What became of a session given to [`AppConfig::add_sessions`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Added {
@@ -308,14 +317,20 @@ impl AppConfig {
     }
 
     /// Takes the settings of an exported file and adds its sessions; those
-    /// that are here already are left out. Returns how many were added.
+    /// that are here already are left out.
     ///
     /// Every added session gets a new id. An id from the file could belong
     /// to a session here, whose saved password would then go to the server
     /// the file names. Bookmarks of this computer stay as they are: the
-    /// file may come from another one.
-    pub fn import(&mut self, file: AppConfig) -> usize {
-        let added = self.add_sessions(&file.sessions);
+    /// file may come from another one. So may the commands of its sessions,
+    /// which would run without a question, so they are left out.
+    pub fn import(&mut self, file: AppConfig) -> Imported {
+        let without = |session: &Session| Session {
+            command: String::new(),
+            ..session.clone()
+        };
+        let sessions: Vec<Session> = file.sessions.iter().map(without).collect();
+        let added = self.add_sessions(&sessions);
         self.language = file.language;
         self.theme = file.theme;
         self.check_updates = file.check_updates;
@@ -326,7 +341,11 @@ impl AppConfig {
             .into_iter()
             .filter(|(id, keys)| valid_shortcut(id, keys))
             .collect();
-        added.iter().filter(|added| added.is_new).count()
+        let new = || added.iter().zip(&file.sessions).filter(|(a, _)| a.is_new);
+        Imported {
+            added: new().count(),
+            commands: new().filter(|(_, s)| !s.command.is_empty()).count(),
+        }
     }
 
     /// Adds sessions of another list, with new ids and without saved
@@ -511,10 +530,17 @@ mod tests {
         let file = AppConfig {
             theme: Theme::Light,
             editor: "evil.exe".into(),
-            sessions: vec![server("1", "theirs"), server("9", "mine")],
+            sessions: vec![
+                Session {
+                    command: "rm -r ~".into(),
+                    ..server("1", "theirs")
+                },
+                server("9", "mine"),
+            ],
             ..AppConfig::default()
         };
-        assert_eq!(config.import(file.clone()), 1);
+        let imported = config.import(file.clone());
+        assert_eq!((imported.added, imported.commands), (1, 1));
         assert_eq!(config.theme, Theme::Light);
         assert_eq!(config.editor, "");
         assert_eq!(config.session("1").unwrap().host, "mine");
@@ -522,8 +548,11 @@ mod tests {
         assert_eq!(added.host, "theirs");
         assert_ne!(added.id, "1");
         assert!(!added.save_password);
+        // Nor does a file from someone else say what runs on a server.
+        assert_eq!(added.command, "");
         // Twice the same file adds nothing.
-        assert_eq!(config.import(file), 0);
+        let imported = config.import(file);
+        assert_eq!((imported.added, imported.commands), (0, 0));
     }
 
     #[test]
@@ -584,14 +613,14 @@ mod tests {
             ],
             ..AppConfig::default()
         };
-        assert_eq!(config.import(file.clone()), 4);
+        assert_eq!(config.import(file.clone()).added, 4);
         let of = |host: &str| config.sessions.iter().find(|s| s.host == host).unwrap();
         assert_eq!(of("inner").jump, of("gate").id);
         assert_eq!(of("other").jump, "2");
         // The file has no such session, and this one is not meant.
         assert!(!of("lost").jump.is_empty());
         assert!(config.session(&of("lost").jump).is_none());
-        assert_eq!(config.import(file), 0);
+        assert_eq!(config.import(file).added, 0);
     }
 
     #[test]

@@ -48,7 +48,7 @@ function Form({ initial }: { initial: Session }) {
   const set = (change: Partial<Session>) => setSession((session) => ({ ...session, ...change }));
 
   // Once open it stays, whatever is typed into it.
-  const [more, setMore] = useState(!!(initial.remoteFolder || initial.localFolder));
+  const [more, setMore] = useState(!!(initial.remoteFolder || initial.localFolder || initial.command));
 
   const { auth, protocol } = session;
   const isFtp = !isSsh(protocol);
@@ -301,6 +301,23 @@ function Form({ initial }: { initial: Session }) {
               </Button>
             </div>
           ))}
+          {protocol === "ssh" &&
+            field("command", "session.command", null, (id) => (
+              <>
+                <Input
+                  {...plain}
+                  id={id}
+                  aria-describedby={`${id}-hint`}
+                  placeholder="tmux attach || tmux"
+                  className="font-mono"
+                  value={session.command}
+                  onChange={(e) => set({ command: e.target.value })}
+                />
+                <p id={`${id}-hint`} className="mt-1 text-xs text-muted-foreground">
+                  {t("session.command_hint")}
+                </p>
+              </>
+            ))}
         </div>
       </details>
       {error?.kind === "failed" && (

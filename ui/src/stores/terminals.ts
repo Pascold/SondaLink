@@ -16,6 +16,7 @@ import {
   openFilesAt,
   panelOf,
   reconnectFiles,
+  savedSession,
   useFiles,
 } from "./files";
 import { useSettings } from "./settings";
@@ -272,7 +273,7 @@ useConnect.subscribe(({ connections }, before) => {
     const then = before.connections[pane.request];
     if (!now || now === then) continue;
     if (now.outcome && "ok" in now.outcome && !then?.outcome) {
-      pane.view.connected(pane.request);
+      pane.view.connected(pane.request, savedSession(pane.place)?.command ?? "");
       changePane(pane.id, { used: true });
       const tab = tabOfPane(pane.id);
       if (tab) connectBeside(tab, pane);

@@ -116,6 +116,8 @@ export interface Session {
   /** Folders the file panels open first, as typed; "" for the usual ones. */
   remoteFolder: string;
   localFolder: string;
+  /** Typed into every new terminal, with Enter; "" for nothing. */
+  command: string;
   /** Folders of the server the user comes back to. */
   bookmarks: string[];
   tunnels: Tunnel[];
@@ -217,6 +219,8 @@ export interface SavedSessions {
 
 export interface Imported {
   added: number;
+  /** Sessions whose command was left out. */
+  commands: number;
   sessions: Session[];
   settings: Settings;
 }

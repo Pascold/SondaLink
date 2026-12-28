@@ -51,6 +51,7 @@ export function newSession(folder = "") {
       charset: "utf8",
       remoteFolder: "",
       localFolder: "",
+      command: "",
       bookmarks: [],
       tunnels: [],
     },
@@ -82,7 +83,8 @@ export function importConfig() {
     if (!reply) return;
     useSessions.setState({ sessions: reply.sessions });
     changeSettings(reply.settings);
-    const args = { count: String(reply.added) };
-    useApp.setState({ notice: { key: "session.imported", args, info: true } });
+    const args = { count: String(reply.added), commands: String(reply.commands) };
+    const key = reply.commands > 0 ? "session.imported_no_commands" : "session.imported";
+    useApp.setState({ notice: { key, args, info: true } });
   }, fail);
 }
