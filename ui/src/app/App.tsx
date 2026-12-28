@@ -39,7 +39,7 @@ import { listenToUpdates, useApp } from "@/stores/app";
 import { listenToWorker } from "@/stores/connect";
 import { listenToEdits, useEdits } from "@/stores/edits";
 import { loadBookmarks, toggleCompare } from "@/stores/files";
-import { loadSessions, newSession } from "@/stores/sessions";
+import { colorOf, loadSessions, newSession, useSessions } from "@/stores/sessions";
 import { settingsSaved, useSettings } from "@/stores/settings";
 import { type Tab, useTabs } from "@/stores/tabs";
 import { activePane, closeTab, focusOtherPane, split, toggleFiles, useTerminals } from "@/stores/terminals";
@@ -111,6 +111,7 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
   const i18n = useSettings((s) => s.i18n);
   const theme = useSettings((s) => s.settings.theme);
   const keys = useKeysLabels();
+  const sessions = useSessions((s) => s.sessions);
   const terminal = useSettings((s) => s.settings.terminal);
   const { tabs, active, activate, open, step } = useTabs();
   const activeTab = tabs.find((tab) => tab.id === active);
@@ -199,6 +200,9 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
     },
   );
 
+  const markOf = (tab: Tab) =>
+    "session" in tab ? sessions.find((session) => session.id === tab.session)?.color : undefined;
+
   const showSidebar = withKeys(i18n.t("shell.toggle_sidebar"), keys("sidebar.toggle"));
   return (
     <I18nContext.Provider value={i18n}>
@@ -229,7 +233,13 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
           <ResizablePanel minSize={MAIN_WIDTH}>
             <main className="flex h-full min-w-0 flex-col">
               <TabBar
-                tabs={tabs.map((tab) => describeTab(tab, i18n))}
+                tabs={tabs.map((tab) => {
+                  const color = markOf(tab);
+                  const info = describeTab(tab, i18n);
+                  if (!color || color === "none") return info;
+                  const hint = `${info.title} · ${i18n.t(`session.color_${color}`)}`;
+                  return { ...info, hint, color: colorOf(color) };
+                })}
                 active={active}
                 onSelect={activate}
                 onClose={closeTab}
@@ -262,7 +272,11 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
                     {tabs.map(
                       (tab) =>
                         (tab.kind === "terminal" || tab.kind === "files") && (
-                          <div key={tab.id} className={tab.id === active ? "h-full" : "hidden"}>
+                          <div
+                            key={tab.id}
+                            className={tab.id === active ? "h-full" : "hidden"}
+                            style={{ borderTop: colorOf(markOf(tab)) && `3px solid ${colorOf(markOf(tab))}` }}
+                          >
                             {tab.kind === "files" ? (
                               <FilesTab tab={tab} visible={tab.id === active} />
                             ) : (

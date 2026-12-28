@@ -94,6 +94,9 @@ export type Auth = "password" | "key" | "agent" | "interactive";
 export type Protocol = "ssh" | "sftp" | "ftps" | "ftps-implicit" | "ftp";
 export type Charset = "utf8" | "windows-1250" | "iso-8859-2";
 
+/** What a session is marked with, to tell servers apart. */
+export type Color = "none" | "red" | "orange" | "yellow" | "green" | "blue" | "purple";
+
 /** A saved server. Its password never comes here; `savePassword` tells
  *  that there is one. */
 export interface Session {
@@ -102,6 +105,7 @@ export interface Session {
   name: string;
   /** "" for none. */
   folder: string;
+  color: Color;
   protocol: Protocol;
   host: string;
   port: number;

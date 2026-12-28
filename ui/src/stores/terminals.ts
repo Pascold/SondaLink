@@ -123,6 +123,7 @@ function open(place: Pane["place"], session: Session) {
     id: pane.id,
     kind: "terminal",
     title: name,
+    session: place.kind === "saved" ? place.id : null,
     panes: [pane.id],
     focused: pane.id,
     showFiles: useFiles.getState().beside,

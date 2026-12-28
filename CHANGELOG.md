@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A command after connecting, such as `tmux attach` or `cd project`: a session
   can have one that is typed into each of its new terminals. An import of
   settings leaves it out and says so, as the file may come from someone else.
+- A colour for a session, shown on its tabs, above its terminal and in the
+  list, so that a production server is not taken for a test one.
 
 ## [0.1.0] - 2026-12-26
 

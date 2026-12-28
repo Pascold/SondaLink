@@ -9,6 +9,10 @@ export interface TabInfo {
   id: string;
   title: string;
   icon: ReactNode;
+  /** More than the title, for the mouse. */
+  hint?: string;
+  /** The colour of its session. */
+  color?: string;
 }
 
 interface Props {
@@ -63,7 +67,7 @@ export function TabBar({ tabs, active, onSelect, onClose, onNew, leading }: Prop
               aria-selected={selected}
               aria-controls="tab-panel"
               tabIndex={selected ? 0 : -1}
-              title={tab.title}
+              title={tab.hint ?? tab.title}
               onKeyDown={(event) => onKeyDown(event, index)}
               onMouseDown={(event) => {
                 // A middle click closes the tab, like in browsers.
@@ -82,7 +86,18 @@ export function TabBar({ tabs, active, onSelect, onClose, onNew, leading }: Prop
                   : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
               )}
             >
-              {selected && <span className="absolute inset-x-0 top-0 h-0.5 bg-primary" />}
+              {tab.color && (
+                <span
+                  className={cn("pointer-events-none absolute inset-0", selected ? "opacity-20" : "opacity-10")}
+                  style={{ backgroundColor: tab.color }}
+                />
+              )}
+              {(selected || tab.color) && (
+                <span
+                  className={cn("absolute inset-x-0 top-0", tab.color ? "h-[3px]" : "h-0.5 bg-primary")}
+                  style={{ backgroundColor: tab.color }}
+                />
+              )}
               {tab.icon}
               <span className="truncate">{tab.title}</span>
               <button

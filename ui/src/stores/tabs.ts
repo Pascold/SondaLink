@@ -10,6 +10,9 @@ export type Tab =
       id: string;
       kind: "terminal";
       title: string;
+      /** The id of its saved session, `null` for a server that is not
+       *  saved. */
+      session: string | null;
       /** One terminal, or two beside each other. */
       panes: string[];
       direction?: "horizontal" | "vertical";
@@ -21,7 +24,7 @@ export type Tab =
       files?: string;
     }
   /** Files of this computer and of a server, side by side. */
-  | { id: string; kind: "files"; title: string; local: string; remote: string };
+  | { id: string; kind: "files"; title: string; session: string | null; local: string; remote: string };
 
 type TerminalTab = Extract<Tab, { kind: "terminal" }>;
 

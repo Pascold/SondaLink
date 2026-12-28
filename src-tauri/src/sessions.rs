@@ -12,7 +12,7 @@ use sondalink_core::connect::{
 };
 use sondalink_core::edit::Editing;
 use sondalink_core::secrets::{KeyringStore, Secret, SecretStore};
-use sondalink_core::session::{self, Auth, Charset, Problem, Protocol, Session, Tunnel};
+use sondalink_core::session::{self, Auth, Charset, Color, Problem, Protocol, Session, Tunnel};
 use sondalink_core::transfer::Transfers;
 use sondalink_core::worker::{Event, RequestId, Target, Worker};
 use sondalink_ftp::Ftp;
@@ -126,6 +126,7 @@ pub struct SessionView {
     id: String,
     name: String,
     folder: String,
+    color: Color,
     protocol: Protocol,
     host: String,
     port: u16,
@@ -150,6 +151,7 @@ impl From<&Session> for SessionView {
             id: session.id,
             name: session.name,
             folder: session.folder,
+            color: session.color,
             protocol: session.protocol,
             host: session.host,
             port: session.port,
@@ -174,6 +176,7 @@ impl From<SessionView> for Session {
             id: view.id,
             name: view.name,
             folder: view.folder,
+            color: view.color,
             protocol: view.protocol,
             host: view.host,
             port: view.port,

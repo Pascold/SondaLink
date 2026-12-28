@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -7,10 +8,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Unencrypted } from "@/components/sessions/ConnectBody";
-import { api, type Charset, type FormError, type Protocol, type Session, type SessionForm } from "@/lib/api";
+import { api, type Charset, type Color, type FormError, type Protocol, type Session, type SessionForm } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { testForm } from "@/stores/connect";
-import { isSsh, PORTS, sessionsChanged, useSessions } from "@/stores/sessions";
+import { colorOf, COLORS, isSsh, PORTS, sessionsChanged, useSessions } from "@/stores/sessions";
 
 const AUTHS = ["password", "key", "agent", "interactive"] as const;
 const PROTOCOLS = Object.keys(PORTS) as Protocol[];
@@ -272,6 +273,33 @@ function Form({ initial }: { initial: Session }) {
             </datalist>
           </>
         ))}
+        <span id={`${id}-color`} className="self-center text-sm leading-none font-medium">
+          {t("session.color")}
+        </span>
+        <div role="radiogroup" aria-labelledby={`${id}-color`} className="flex flex-wrap items-center gap-2">
+          {(["none", ...Object.keys(COLORS)] as Color[]).map((color) => (
+            <label
+              key={color}
+              title={t(`session.color_${color}`)}
+              className="grid size-6 place-items-center rounded-full border-2 border-transparent has-checked:border-foreground has-focus-visible:ring-2 has-focus-visible:ring-ring/60"
+            >
+              <input
+                type="radio"
+                name={`${id}-color`}
+                className="sr-only"
+                aria-label={t(`session.color_${color}`)}
+                checked={session.color === color}
+                onChange={() => set({ color })}
+              />
+              <span
+                className="grid size-4 place-items-center rounded-full border text-muted-foreground"
+                style={{ backgroundColor: colorOf(color) }}
+              >
+                {color === "none" && <X className="size-3" />}
+              </span>
+            </label>
+          ))}
+        </div>
       </div>
       <details open={more} onToggle={(e) => setMore(e.currentTarget.open)}>
         <summary className="w-fit cursor-default rounded-sm text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60">

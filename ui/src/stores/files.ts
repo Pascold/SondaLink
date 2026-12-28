@@ -285,7 +285,8 @@ function openTab(place: Remote["place"], session: Session, folder: string) {
   const remote = newPanel({ place, server, user, request: newConnection(server) });
   const local = newPanel(null);
   if (folder) starts.set(remote, folder);
-  useTabs.getState().add({ id: remote, kind: "files", title: name, local, remote });
+  const saved = place.kind === "saved" ? place.id : null;
+  useTabs.getState().add({ id: remote, kind: "files", title: name, session: saved, local, remote });
   connect(remote, place);
   void openLocal(local, session.localFolder);
 }

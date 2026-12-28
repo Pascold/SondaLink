@@ -17,7 +17,7 @@ import { testSession } from "@/stores/connect";
 import { openFiles } from "@/stores/files";
 import { openSession } from "@/stores/terminals";
 import { showTunnels } from "@/stores/tunnels";
-import { duplicateSession, isSsh, newSession, useSessions } from "@/stores/sessions";
+import { colorOf, duplicateSession, isSsh, newSession, useSessions } from "@/stores/sessions";
 
 const CLOSED_KEY = "sondalink.closedFolders";
 
@@ -223,7 +223,10 @@ export function SessionList() {
                   className={cn(look, row.inFolder ? "pl-6" : "pl-2")}
                   onDoubleClick={() => openSession(session)}
                 >
-                  <Server className="size-3.5 shrink-0 text-muted-foreground" />
+                  <Server
+                    className="size-3.5 shrink-0 text-muted-foreground"
+                    style={{ color: colorOf(session.color) }}
+                  />
                   <span className="truncate">{session.name}</span>
                 </div>
               </ContextMenuTrigger>

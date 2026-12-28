@@ -75,6 +75,26 @@ impl Charset {
     }
 }
 
+/// The colour a session is marked with, to tell servers apart.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Color {
+    #[default]
+    None,
+    Red,
+    Orange,
+    Yellow,
+    Green,
+    Blue,
+    Purple,
+}
+
+impl Color {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// Which side of a tunnel listens, and where it leads.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -207,6 +227,8 @@ pub struct Session {
     /// The folder of the side panel it is listed in, empty for none.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub folder: String,
+    #[serde(skip_serializing_if = "Color::is_default")]
+    pub color: Color,
     #[serde(skip_serializing_if = "Protocol::is_default")]
     pub protocol: Protocol,
     pub host: String,
@@ -248,6 +270,7 @@ impl Default for Session {
             id: String::new(),
             name: String::new(),
             folder: String::new(),
+            color: Color::default(),
             protocol: Protocol::default(),
             host: String::new(),
             port: SSH_PORT,
@@ -394,6 +417,7 @@ impl Session {
             id: self.id.clone(),
             name: self.name.trim().to_owned(),
             folder: self.folder.trim().to_owned(),
+            color: self.color,
             protocol: self.protocol,
             host: clean_host(&self.host).to_owned(),
             port: SSH_PORT,
@@ -530,6 +554,7 @@ impl Session {
     /// The session without what only the window needs.
     pub(crate) fn for_connections(&self) -> Session {
         Session {
+            color: Color::default(),
             remote_folder: String::new(),
             local_folder: String::new(),
             command: String::new(),
@@ -747,10 +772,11 @@ mod tests {
     }
 
     #[test]
-    fn start_folders_belong_to_the_window_only() {
+    fn start_folders_and_colours_belong_to_the_window_only() {
         let folders = Session {
             remote_folder: " /var/www\n ".into(),
             local_folder: "~/site".into(),
+            color: Color::Red,
             ..session()
         };
         let checked = folders.checked("22").unwrap();

@@ -1,7 +1,7 @@
 // The saved sessions, and the dialogs that work on them.
 import { create } from "zustand";
 
-import { api, type Protocol, type SavedSessions, type Session } from "@/lib/api";
+import { api, type Color, type Protocol, type SavedSessions, type Session } from "@/lib/api";
 
 import { useApp } from "./app";
 import { changeSettings } from "./settings";
@@ -12,6 +12,19 @@ export const PORTS: Record<Protocol, number> = { ssh: 22, sftp: 22, ftps: 21, "f
 
 /** True for a connection over SSH, whatever it opens. */
 export const isSsh = (protocol: Protocol) => protocol === "ssh" || protocol === "sftp";
+
+/** The colours a session can have, as the window draws them. */
+export const COLORS: Record<Exclude<Color, "none">, string> = {
+  red: "var(--mark-red)",
+  orange: "var(--mark-orange)",
+  yellow: "var(--mark-yellow)",
+  green: "var(--mark-green)",
+  blue: "var(--mark-blue)",
+  purple: "var(--mark-purple)",
+};
+
+/** The colour to draw, `undefined` for none. */
+export const colorOf = (color: Color | undefined) => (color && color !== "none" ? COLORS[color] : undefined);
 
 interface SessionsStore {
   sessions: Session[];
@@ -40,6 +53,7 @@ export function newSession(folder = "") {
       id: "",
       name: "",
       folder,
+      color: "none",
       protocol: "ssh",
       host: "",
       port: PORTS.ssh,
