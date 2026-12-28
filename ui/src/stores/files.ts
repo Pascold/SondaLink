@@ -246,8 +246,21 @@ export function goThrough(id: string, by: 1 | -1) {
 
 // ---- Places ----
 
+/** A folder to open first. An `exact` one is a path that came from the Rust
+ *  side, the others are as somebody typed them. */
+interface First {
+  folder: string;
+  exact: boolean;
+}
+
 /** Folders to open once a panel is connected. */
-const starts = new Map<string, string>();
+const starts = new Map<string, First>();
+
+/** The folders a tab shows, or will show once it is connected. */
+export const foldersOf = ({ local, remote }: { local: string; remote: string }) => ({
+  remoteFolder: folderOf(remote) || (starts.get(remote)?.folder ?? ""),
+  localFolder: folderOf(local),
+});
 
 function connect(id: string, place: Place) {
   const remote = panelOf(id)?.remote;
@@ -269,8 +282,8 @@ export const savedSession = (place: Place): Session | undefined =>
 
 /** Opens the first folder of a panel, or the home folder if that one cannot
  *  be read, and says so. */
-async function openFirst(id: string, folder: string) {
-  await goTo(id, folder);
+async function openFirst(id: string, { folder, exact }: First) {
+  await (exact ? goExact(id, folder) : goTo(id, folder));
   const panel = panelOf(id);
   if (!folder || !panel?.error || panel.error.closed || panel.listing) return;
   const { key, detail, closed } = panel.error;
@@ -279,28 +292,40 @@ async function openFirst(id: string, folder: string) {
   if (now?.listing && !now.error) changePanel(id, { error: { key, detail: `${folder}: ${detail}`, closed } });
 }
 
-function openTab(place: Remote["place"], session: Session, folder: string) {
+/** The folders of a tab of last time, and which one it is. */
+interface Kept {
+  instead: string;
+  remoteFolder: string;
+  localFolder: string;
+}
+
+function openTab(place: Remote["place"], session: Session, folder: string, kept?: Kept) {
   const { name, host, port, user } = session;
   const server = { name, host, port };
   const remote = newPanel({ place, server, user, request: newConnection(server) });
   const local = newPanel(null);
-  if (folder) starts.set(remote, folder);
+  if (kept?.remoteFolder) starts.set(remote, { folder: kept.remoteFolder, exact: true });
+  else if (folder) starts.set(remote, { folder, exact: false });
   const saved = place.kind === "saved" ? place.id : null;
-  useTabs.getState().add({ id: remote, kind: "files", title: name, session: saved, local, remote });
+  useTabs.getState().add({ id: remote, kind: "files", title: name, session: saved, local, remote }, kept?.instead);
   connect(remote, place);
-  void openLocal(local, session.localFolder);
+  void openLocal(
+    local,
+    kept?.localFolder ? { folder: kept.localFolder, exact: true } : { folder: session.localFolder, exact: false },
+  );
 }
 
 /** The folder `first`, the one of last time, or the home folder. */
-async function openLocal(id: string, first: string) {
-  if (first) return openFirst(id, first);
+async function openLocal(id: string, first: First) {
+  if (first.folder) return openFirst(id, first);
   const last = localStorage.getItem(FOLDER_KEY);
   if (last) await goExact(id, last);
   if (!panelOf(id)?.listing) await goTo(id, "");
 }
 
 /** Opens a tab with the files of a saved session. */
-export const openFiles = (session: Session) => openTab({ kind: "saved", id: session.id }, session, "");
+export const openFiles = (session: Session, kept?: Kept) =>
+  openTab({ kind: "saved", id: session.id }, session, "", kept);
 
 export const openFilesAt = (session: Session, password: string, folder: string) =>
   openTab({ kind: "unsaved", session, password }, session, folder);
@@ -333,7 +358,10 @@ useConnect.subscribe(({ connections }, before) => {
     if (now?.outcome && "ok" in now.outcome && !then?.outcome) {
       // Also after it was lost, where it was before.
       if (listing) refresh(id);
-      else void openFirst(id, starts.get(id) ?? savedSession(remote.place)?.remoteFolder ?? "");
+      else {
+        const folder = savedSession(remote.place)?.remoteFolder ?? "";
+        void openFirst(id, starts.get(id) ?? { folder, exact: false });
+      }
       starts.delete(id);
     }
   }

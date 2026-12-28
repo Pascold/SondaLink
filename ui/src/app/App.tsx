@@ -1,5 +1,5 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { House, PanelLeftOpen, ScrollText } from "lucide-react";
+import { Folder, House, PanelLeftOpen, ScrollText, SquareTerminal } from "lucide-react";
 import { useEffect, useState } from "react";
 import { usePanelRef } from "react-resizable-panels";
 
@@ -19,6 +19,7 @@ import { TransferList } from "@/components/transfers/TransferList";
 import { TunnelsDialog } from "@/components/tunnels/TunnelsDialog";
 import { AboutDialog } from "@/components/shell/AboutDialog";
 import { ErrorBoundary } from "@/components/shell/ErrorBoundary";
+import { KeptTab } from "@/components/shell/KeptTab";
 import { LogTab } from "@/components/shell/LogTab";
 import { MenuBar } from "@/components/shell/MenuBar";
 import { SettingsDialog } from "@/components/shell/SettingsDialog";
@@ -39,6 +40,7 @@ import { listenToUpdates, useApp } from "@/stores/app";
 import { listenToWorker } from "@/stores/connect";
 import { listenToEdits, useEdits } from "@/stores/edits";
 import { loadBookmarks, toggleCompare } from "@/stores/files";
+import { keepTabs } from "@/stores/kept";
 import { colorOf, loadSessions, newSession, useSessions } from "@/stores/sessions";
 import { settingsSaved, useSettings } from "@/stores/settings";
 import { type Tab, useTabs } from "@/stores/tabs";
@@ -137,7 +139,7 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
     return () => observer.disconnect();
   }, [terminal]);
 
-  useEffect(loadSessions, []);
+  useEffect(() => loadSessions(keepTabs), []);
   useEffect(loadBookmarks, []);
   useEffect(listenToWorker, []);
   useEffect(listenToTransfers, []);
@@ -287,7 +289,13 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
                     )}
                     {activeTab?.kind === "terminal" || activeTab?.kind === "files" ? null : activeTab ? (
                       <ErrorBoundary key={activeTab.id}>
-                        {activeTab.kind === "start" ? <StartTab app={app} /> : <LogTab />}
+                        {activeTab.kind === "start" ? (
+                          <StartTab app={app} />
+                        ) : activeTab.kind === "kept" ? (
+                          <KeptTab tab={activeTab} />
+                        ) : (
+                          <LogTab />
+                        )}
                       </ErrorBoundary>
                     ) : (
                       <div className="grid h-full place-items-center text-muted-foreground">
@@ -341,6 +349,10 @@ function describeTab(tab: Tab, { t }: I18n): TabInfo {
     case "terminal":
     case "files":
       return { id, title: tab.title, icon: <ConnectionMark tab={tab} /> };
+    case "kept": {
+      const Icon = tab.layout.kind === "files" ? Folder : SquareTerminal;
+      return { id, title: tab.title, icon: <Icon className={`${icon} opacity-60`} /> };
+    }
     case "start":
       return { id, title: t("shell.start_tab"), icon: <House className={icon} /> };
     case "log":

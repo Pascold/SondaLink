@@ -139,6 +139,18 @@ export function SettingsDialog({ dataFolder }: { dataFolder: string | null }) {
             <label className="col-span-2 flex items-start gap-2 text-sm">
               <Checkbox
                 className="mt-0.5"
+                checked={settings.restoreTabs}
+                onCheckedChange={(on) => changeSettings({ restoreTabs: on === true })}
+              />
+              <span>
+                {t("settings.restore_tabs")}
+                <span className="block text-xs text-muted-foreground">{t("settings.restore_tabs_hint")}</span>
+              </span>
+            </label>
+
+            <label className="col-span-2 flex items-start gap-2 text-sm">
+              <Checkbox
+                className="mt-0.5"
                 checked={settings.checkUpdates}
                 onCheckedChange={(on) => changeSettings({ checkUpdates: on === true })}
               />

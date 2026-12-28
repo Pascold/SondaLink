@@ -4,6 +4,13 @@ import { create } from "zustand";
 /** The start tab and the program log; each is open at most once. */
 export type PageKind = "start" | "log";
 
+/** What a tab of last time shows once it is connected. */
+export type KeptLayout =
+  /** `direction` is `null` for one terminal. */
+  | { kind: "terminal"; showFiles: boolean; direction: "horizontal" | "vertical" | null }
+  /** The folders that were open, "" for the first ones. */
+  | { kind: "files"; remoteFolder: string; localFolder: string };
+
 export type Tab =
   | { id: string; kind: PageKind }
   | {
@@ -24,7 +31,9 @@ export type Tab =
       files?: string;
     }
   /** Files of this computer and of a server, side by side. */
-  | { id: string; kind: "files"; title: string; session: string | null; local: string; remote: string };
+  | { id: string; kind: "files"; title: string; session: string | null; local: string; remote: string }
+  /** A tab of last time, not connected yet (see `kept.ts`). */
+  | { id: string; kind: "kept"; title: string; session: string; layout: KeptLayout };
 
 type TerminalTab = Extract<Tab, { kind: "terminal" }>;
 
@@ -34,8 +43,9 @@ interface TabsStore {
   activate: (id: string) => void;
   /** Shows the page `kind`, opening it if it is not there. */
   open: (kind: PageKind) => void;
-  /** Opens a new tab and shows it. */
-  add: (tab: Tab) => void;
+  /** Opens a new tab and shows it, in the place of the tab `instead` if
+   *  that one is there. */
+  add: (tab: Tab, instead?: string) => void;
   change: (id: string, change: Partial<Omit<TerminalTab, "id" | "kind">>) => void;
   focusPane: (pane: string) => void;
   close: (id: string) => void;
@@ -55,7 +65,13 @@ export const useTabs = create<TabsStore>((set) => ({
       active: kind,
     })),
 
-  add: (tab) => set(({ tabs }) => ({ tabs: [...tabs, tab], active: tab.id })),
+  add: (tab, instead) =>
+    set(({ tabs }) => ({
+      tabs: tabs.some(({ id }) => id === instead)
+        ? tabs.map((other) => (other.id === instead ? tab : other))
+        : [...tabs, tab],
+      active: tab.id,
+    })),
 
   change: (id, change) =>
     set(({ tabs }) => ({

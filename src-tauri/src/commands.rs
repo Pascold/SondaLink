@@ -93,6 +93,7 @@ impl AppState {
         config.language = settings.language;
         config.theme = settings.theme;
         config.check_updates = settings.check_updates;
+        config.restore_tabs = settings.restore_tabs;
         config.terminal = settings.terminal.into();
         config.transfers = settings.transfers.into();
         config.shortcuts = settings
@@ -139,6 +140,7 @@ pub struct Settings {
     language: Option<Language>,
     theme: Theme,
     check_updates: bool,
+    restore_tabs: bool,
     /// Keyboard shortcuts changed from their defaults (see
     /// [`AppConfig::shortcuts`]).
     shortcuts: BTreeMap<String, String>,
@@ -222,6 +224,7 @@ impl Settings {
             language: config.language,
             theme: config.theme,
             check_updates: config.check_updates,
+            restore_tabs: config.restore_tabs,
             shortcuts: config.shortcuts.clone(),
             terminal: config.terminal.clone().into(),
             transfers: config.transfers.into(),
@@ -364,6 +367,7 @@ mod tests {
             language: Some(Language::Pl),
             theme,
             check_updates: false,
+            restore_tabs: false,
             shortcuts: BTreeMap::from([
                 ("tab.new".into(), "mod+n".into()),
                 ("odd id".into(), "f1".into()),
@@ -393,7 +397,7 @@ mod tests {
         let kept = Settings::of(&again.config());
         assert_eq!(kept.theme, Theme::Light);
         assert_eq!(kept.language, Some(Language::Pl));
-        assert!(!kept.check_updates);
+        assert!(!kept.check_updates && !kept.restore_tabs);
         assert_eq!(kept.shortcuts.keys().collect::<Vec<_>>(), ["tab.new"]);
         assert_eq!((&*kept.terminal.font, kept.terminal.font_size), ("", 16));
         assert_eq!(kept.transfers.connections, 10);

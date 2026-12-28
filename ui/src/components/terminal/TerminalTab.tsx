@@ -20,7 +20,7 @@ import { isMac } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { useConnect } from "@/stores/connect";
 import { useFiles } from "@/stores/files";
-import type { PageKind, Tab } from "@/stores/tabs";
+import type { Tab } from "@/stores/tabs";
 import { closePane, reconnect, split, toggleFiles, useTerminals } from "@/stores/terminals";
 
 import { SearchBar } from "./SearchBar";
@@ -197,7 +197,7 @@ function TerminalPane({ id, visible, alone, focused }: PaneProps) {
 }
 
 /** The mark of a tab with connections: busy, open or ended. */
-export function ConnectionMark({ tab }: { tab: Exclude<Tab, { kind: PageKind }> }) {
+export function ConnectionMark({ tab }: { tab: Extract<Tab, { kind: "terminal" | "files" }> }) {
   const request = useFiles((s) => (tab.kind === "files" ? s.panels[tab.remote]?.remote?.request : undefined));
   const panes = useTerminals((s) => s.panes);
   const state = useConnect((s) => {

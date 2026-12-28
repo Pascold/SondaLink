@@ -11,6 +11,8 @@ export interface Settings {
   theme: Theme;
   /** Ask GitHub whether there is a newer release. */
   checkUpdates: boolean;
+  /** Show the tabs of last time at the start. */
+  restoreTabs: boolean;
   /** Keyboard shortcuts changed from their defaults, by command id; ""
    *  for none (see `lib/keymap.ts`). */
   shortcuts: Record<string, string>;

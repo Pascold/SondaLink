@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   settings leaves it out and says so, as the file may come from someone else.
 - A colour for a session, shown on its tabs, above its terminal and in the
   list, so that a production server is not taken for a test one.
+- The tabs of saved sessions come back when SondaLink starts, with the folders
+  they showed. Nothing connects by itself: each tab waits for a click. The
+  settings can turn this off.
 
 ## [0.1.0] - 2026-12-26
 

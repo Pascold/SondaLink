@@ -116,25 +116,43 @@ function connect(id: string, place: Place) {
   if (place.kind === "unsaved" && place.password) changePane(id, { place: { ...place, password: "" } });
 }
 
-function open(place: Pane["place"], session: Session) {
+/** Terminals that get a second one beside them once they are connected, so
+ *  that both share one login. */
+const splits = new Map<string, "horizontal" | "vertical">();
+
+export const plannedSplit = (pane: string) => splits.get(pane) ?? null;
+
+/** How a tab of last time looked, and which one it is. */
+interface Kept {
+  instead: string;
+  showFiles: boolean;
+  direction: "horizontal" | "vertical" | null;
+}
+
+function open(place: Pane["place"], session: Session, kept?: Kept) {
   const { name, host, port, user } = session;
   const pane = newPane({ place, server: { name, host, port }, user });
-  useTabs.getState().add({
+  if (kept?.direction) splits.set(pane.id, kept.direction);
+  const tab: Tab = {
     id: pane.id,
     kind: "terminal",
     title: name,
     session: place.kind === "saved" ? place.id : null,
     panes: [pane.id],
     focused: pane.id,
-    showFiles: useFiles.getState().beside,
-  });
+    showFiles: kept?.showFiles ?? useFiles.getState().beside,
+  };
+  useTabs.getState().add(tab, kept?.instead);
   // Once it is on the screen its size is known.
   window.setTimeout(() => connect(pane.id, place));
 }
 
+/** Opens a terminal of a saved session. */
+export const openTerminal = (session: Session, kept?: Kept) => open({ kind: "saved", id: session.id }, session, kept);
+
 /** Connects a saved session: a terminal, or the files where there is none. */
 export const openSession = (session: Session) =>
-  session.protocol === "ssh" ? open({ kind: "saved", id: session.id }, session) : openFiles(session);
+  session.protocol === "ssh" ? openTerminal(session) : openFiles(session);
 
 /** Opens a terminal on an address such as `me@host:22`, or the files for
  *  `sftp://me@host/folder` and FTP; resolves to what is wrong with it, or `null`. */
@@ -181,6 +199,7 @@ const tabOfPane = (id: string) =>
 function removePane(id: string) {
   const pane = paneOf(id);
   if (!pane) return;
+  splits.delete(id);
   dropConnection(pane.request);
   useTerminals.setState(({ panes: { [id]: _, ...panes }, searching, pasting, link }) => ({
     panes,
@@ -279,6 +298,9 @@ useConnect.subscribe(({ connections }, before) => {
       const tab = tabOfPane(pane.id);
       if (tab) connectBeside(tab, pane);
       if (activePane()?.id === pane.id) window.setTimeout(() => pane.view.focus());
+      const direction = splits.get(pane.id);
+      splits.delete(pane.id);
+      if (direction) window.setTimeout(() => split(pane.id, direction));
     }
     if (now.ended && !then?.ended) pane.view.disconnected();
   }

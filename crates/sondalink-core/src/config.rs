@@ -179,6 +179,9 @@ pub struct AppConfig {
     pub theme: Theme,
     /// Ask GitHub whether there is a newer release.
     pub check_updates: bool,
+    /// Show the tabs of last time when the window opens. The web view keeps
+    /// which they were.
+    pub restore_tabs: bool,
     /// Keyboard shortcuts changed from their defaults: the id of a command
     /// and its keys, such as `"tab.new" = "mod+shift+n"`. Empty keys mean
     /// the command has no shortcut.
@@ -208,6 +211,7 @@ impl Default for AppConfig {
             language: None,
             theme: Theme::default(),
             check_updates: true,
+            restore_tabs: true,
             shortcuts: BTreeMap::new(),
             bookmarks: Vec::new(),
             editor: String::new(),
@@ -334,6 +338,7 @@ impl AppConfig {
         self.language = file.language;
         self.theme = file.theme;
         self.check_updates = file.check_updates;
+        self.restore_tabs = file.restore_tabs;
         self.terminal = file.terminal;
         self.transfers = file.transfers;
         self.shortcuts = file

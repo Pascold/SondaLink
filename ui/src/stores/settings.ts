@@ -28,6 +28,7 @@ export const useSettings = create<SettingsStore>(() => ({
     language: null,
     theme: "system",
     checkUpdates: true,
+    restoreTabs: true,
     shortcuts: {},
     terminal: DEFAULT_TERMINAL,
     transfers: DEFAULT_TRANSFERS,

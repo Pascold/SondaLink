@@ -37,8 +37,12 @@ export const useSessions = create<SessionsStore>(() => ({ sessions: [], editing:
 
 const fail = (error: unknown) => useApp.setState({ notice: { text: String(error) } });
 
-export function loadSessions() {
-  api.sessions().then((sessions) => useSessions.setState({ sessions }), fail);
+/** Reads the saved sessions, then does `next` unless that failed. */
+export function loadSessions(next?: () => void) {
+  api.sessions().then((sessions) => {
+    useSessions.setState({ sessions });
+    next?.();
+  }, fail);
 }
 
 /** Takes the list after a change, and tells what went wrong beside it. */
