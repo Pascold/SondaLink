@@ -136,6 +136,8 @@ pub struct SessionView {
     /// The id of the session of the jump host, empty for none.
     jump: String,
     charset: Charset,
+    remote_folder: String,
+    local_folder: String,
     bookmarks: Vec<String>,
     tunnels: Vec<TunnelView>,
 }
@@ -156,6 +158,8 @@ impl From<&Session> for SessionView {
             save_password: session.save_password,
             jump: session.jump,
             charset: session.charset,
+            remote_folder: session.remote_folder,
+            local_folder: session.local_folder,
             bookmarks: session.bookmarks,
             tunnels: session.tunnels.into_iter().map(TunnelView::from).collect(),
         }
@@ -177,6 +181,8 @@ impl From<SessionView> for Session {
             save_password: view.save_password,
             jump: view.jump,
             charset: view.charset,
+            remote_folder: view.remote_folder,
+            local_folder: view.local_folder,
             bookmarks: view.bookmarks,
             tunnels: view.tunnels.into_iter().map(Tunnel::from).collect(),
         }
@@ -433,6 +439,14 @@ pub fn pick_key_file(window: tauri::WebviewWindow) -> Option<String> {
     }
     let file = dialog.blocking_pick_file()?;
     Some(file.into_path().ok()?.display().to_string())
+}
+
+/// Asks for a folder of this computer; `None` when the user cancelled.
+#[tauri::command(async)]
+pub fn pick_folder(window: tauri::WebviewWindow) -> Option<String> {
+    let folder = window.dialog().file().set_parent(&window);
+    let folder = folder.blocking_pick_folder()?;
+    Some(folder.into_path().ok()?.display().to_string())
 }
 
 /// Writes settings and sessions to a file the user chooses, and returns its

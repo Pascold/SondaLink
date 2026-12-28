@@ -225,6 +225,12 @@ pub struct Session {
     /// Only for FTP; SFTP has no such trouble.
     #[serde(skip_serializing_if = "Charset::is_default")]
     pub charset: Charset,
+    /// Folders the file panels open first, as typed: the one of the server
+    /// and the one of this computer. Empty for the usual ones.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub remote_folder: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub local_folder: String,
     /// Folders of the server the user comes back to.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub bookmarks: Vec<String>,
@@ -248,6 +254,8 @@ impl Default for Session {
             save_password: false,
             jump: String::new(),
             charset: Charset::default(),
+            remote_folder: String::new(),
+            local_folder: String::new(),
             bookmarks: Vec::new(),
             tunnels: Vec::new(),
         }
@@ -345,6 +353,12 @@ fn has_control(text: &str) -> bool {
     text.chars().any(char::is_control)
 }
 
+/// One line as typed, without anything that is not shown.
+fn clean_line(text: &str) -> String {
+    let shown: String = text.chars().filter(|c| !c.is_control()).collect();
+    shown.trim().to_owned()
+}
+
 /// The host as typed: without spaces around it and without the brackets of
 /// an IPv6 address.
 fn clean_host(host: &str) -> &str {
@@ -391,6 +405,8 @@ impl Session {
                 true => Charset::default(),
                 false => self.charset,
             },
+            remote_folder: clean_line(&self.remote_folder),
+            local_folder: clean_line(&self.local_folder),
             bookmarks: sane_bookmarks(self.bookmarks.clone()),
             tunnels: match is_ssh {
                 true => self.tunnels.clone(),
@@ -497,11 +513,31 @@ impl Session {
             protocol: session.protocol.login(),
             save_password: false,
             charset: Charset::default(),
-            bookmarks: Vec::new(),
             tunnels: Vec::new(),
-            ..session.clone()
+            ..session.for_connections()
         };
         login(self) == login(other)
+    }
+
+    /// The session without what only the window needs.
+    pub(crate) fn for_connections(&self) -> Session {
+        Session {
+            remote_folder: String::new(),
+            local_folder: String::new(),
+            bookmarks: Vec::new(),
+            ..self.clone()
+        }
+    }
+
+    /// The same as `other` but for the id and what the user can change
+    /// without making it another session.
+    pub fn is_copy_of(&self, other: &Session) -> bool {
+        Session {
+            save_password: other.save_password,
+            jump: other.jump.clone(),
+            ..self.for_connections()
+        }
+        .same_as(&other.for_connections())
     }
 
     /// Everything but the id is the same.
@@ -699,6 +735,24 @@ mod tests {
             ..ftp
         };
         assert_eq!(ssh.checked("22").unwrap().charset, Charset::Utf8);
+    }
+
+    #[test]
+    fn start_folders_belong_to_the_window_only() {
+        let folders = Session {
+            remote_folder: " /var/www\n ".into(),
+            local_folder: "~/site".into(),
+            ..session()
+        };
+        let checked = folders.checked("22").unwrap();
+        assert_eq!(checked.remote_folder, "/var/www");
+        let text = toml::to_string(&checked).unwrap();
+        assert_eq!(toml::from_str::<Session>(&text).unwrap(), checked);
+        let without = session().checked("22").unwrap();
+        // One connection does for both, and an import takes them for one.
+        assert!(checked.same_login(&without));
+        assert!(checked.is_copy_of(&without));
+        assert!(!checked.same_as(&without));
     }
 
     #[test]

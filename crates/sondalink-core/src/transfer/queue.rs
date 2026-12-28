@@ -233,15 +233,11 @@ impl Queue {
                     == (session.auth, &session.key_file, &session.jump)
         };
         if let Some((&key, saved)) = self.servers.iter_mut().find(|(_, s)| known(s)) {
-            *saved = session.clone();
+            *saved = session.for_connections();
             return key;
         }
         let key = self.servers.keys().max().map_or(1, |most| most + 1);
-        let session = Session {
-            bookmarks: Vec::new(),
-            ..session.clone()
-        };
-        self.servers.insert(key, session);
+        self.servers.insert(key, session.for_connections());
         key
     }
 
@@ -720,12 +716,7 @@ impl Queue {
                         == (&server.host, server.port, &server.user)
             });
             match same {
-                Some(session) => {
-                    *server = Session {
-                        bookmarks: Vec::new(),
-                        ..session.clone()
-                    };
-                }
+                Some(session) => *server = session.for_connections(),
                 None => {
                     server.id = String::new();
                     server.save_password = false;

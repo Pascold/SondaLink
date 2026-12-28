@@ -263,6 +263,22 @@ function connect(id: string, place: Place) {
   }
 }
 
+/** The saved session a panel or terminal belongs to, as it is now. */
+export const savedSession = (place: Place): Session | undefined =>
+  place.kind === "saved" ? useSessions.getState().sessions.find(({ id }) => id === place.id) : undefined;
+
+/** Opens the first folder of a panel, or the home folder if that one cannot
+ *  be read, and says so. */
+async function openFirst(id: string, folder: string) {
+  await goTo(id, folder);
+  const panel = panelOf(id);
+  if (!folder || !panel?.error || panel.error.closed || panel.listing) return;
+  const { key, detail, closed } = panel.error;
+  await goTo(id, "");
+  const now = panelOf(id);
+  if (now?.listing && !now.error) changePanel(id, { error: { key, detail: `${folder}: ${detail}`, closed } });
+}
+
 function openTab(place: Remote["place"], session: Session, folder: string) {
   const { name, host, port, user } = session;
   const server = { name, host, port };
@@ -271,11 +287,12 @@ function openTab(place: Remote["place"], session: Session, folder: string) {
   if (folder) starts.set(remote, folder);
   useTabs.getState().add({ id: remote, kind: "files", title: name, local, remote });
   connect(remote, place);
-  void openLocal(local);
+  void openLocal(local, session.localFolder);
 }
 
-/** The folder of last time, or the home folder. */
-async function openLocal(id: string) {
+/** The folder `first`, the one of last time, or the home folder. */
+async function openLocal(id: string, first: string) {
+  if (first) return openFirst(id, first);
   const last = localStorage.getItem(FOLDER_KEY);
   if (last) await goExact(id, last);
   if (!panelOf(id)?.listing) await goTo(id, "");
@@ -315,7 +332,7 @@ useConnect.subscribe(({ connections }, before) => {
     if (now?.outcome && "ok" in now.outcome && !then?.outcome) {
       // Also after it was lost, where it was before.
       if (listing) refresh(id);
-      else void goTo(id, starts.get(id) ?? "");
+      else void openFirst(id, starts.get(id) ?? savedSession(remote.place)?.remoteFolder ?? "");
       starts.delete(id);
     }
   }

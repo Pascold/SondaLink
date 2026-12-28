@@ -82,6 +82,7 @@ pub fn run() {
             sessions::cancel,
             sessions::forget_host_key,
             sessions::pick_key_file,
+            sessions::pick_folder,
             sessions::export_config,
             sessions::import_config,
             imports::import_sources,

@@ -341,12 +341,7 @@ impl AppConfig {
         for session in sessions {
             let same = self.sessions.iter().find(|known| {
                 known.host == session.host
-                    && known.same_as(&Session {
-                        save_password: known.save_password,
-                        bookmarks: known.bookmarks.clone(),
-                        jump: known.jump.clone(),
-                        ..session.clone()
-                    })
+                    && session.is_copy_of(known)
                     && way(&self.sessions, known) == way(sessions, session)
             });
             let known = same.map(|known| known.id.clone());

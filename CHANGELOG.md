@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Start folders: a session can name the folder of the server and the one of
+  this computer that its file panels open first.
+
 ## [0.1.0] - 2026-12-26
 
 The first release.

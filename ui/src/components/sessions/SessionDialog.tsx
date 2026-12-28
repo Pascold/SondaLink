@@ -47,6 +47,9 @@ function Form({ initial }: { initial: Session }) {
   const [busy, setBusy] = useState(false);
   const set = (change: Partial<Session>) => setSession((session) => ({ ...session, ...change }));
 
+  // Once open it stays, whatever is typed into it.
+  const [more, setMore] = useState(!!(initial.remoteFolder || initial.localFolder));
+
   const { auth, protocol } = session;
   const isFtp = !isSsh(protocol);
   const hasSecret = auth === "password" || auth === "key";
@@ -81,11 +84,12 @@ function Form({ initial }: { initial: Session }) {
       set({ protocol: next, auth: "password" });
     } else set({ protocol: next });
   };
+  const pickFailed = (error: unknown) => setError({ kind: "failed", message: String(error) });
   const browse = () => {
-    api.pickKeyFile().then(
-      (keyFile) => keyFile && set({ keyFile }),
-      (error) => setError({ kind: "failed", message: String(error) }),
-    );
+    api.pickKeyFile().then((keyFile) => keyFile && set({ keyFile }), pickFailed);
+  };
+  const browseFolder = () => {
+    api.pickFolder().then((localFolder) => localFolder && set({ localFolder }), pickFailed);
   };
 
   /** A field with its label and what is wrong with it. */
@@ -269,6 +273,36 @@ function Form({ initial }: { initial: Session }) {
           </>
         ))}
       </div>
+      <details open={more} onToggle={(e) => setMore(e.currentTarget.open)}>
+        <summary className="w-fit cursor-default rounded-sm text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60">
+          {t("session.more")}
+        </summary>
+        <div className="mt-3 grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-3">
+          {field("remote-folder", "session.remote_folder", null, (id) => (
+            <Input
+              {...plain}
+              id={id}
+              placeholder={t("session.remote_folder_hint")}
+              value={session.remoteFolder}
+              onChange={(e) => set({ remoteFolder: e.target.value })}
+            />
+          ))}
+          {field("local-folder", "session.local_folder", null, (id) => (
+            <div className="flex gap-2">
+              <Input
+                {...plain}
+                id={id}
+                placeholder={t("session.local_folder_hint")}
+                value={session.localFolder}
+                onChange={(e) => set({ localFolder: e.target.value })}
+              />
+              <Button type="button" variant="outline" onClick={browseFolder}>
+                {t("session.browse")}
+              </Button>
+            </div>
+          ))}
+        </div>
+      </details>
       {error?.kind === "failed" && (
         <p role="alert" className="selectable text-sm wrap-anywhere text-destructive">
           {error.message}

@@ -49,6 +49,8 @@ export function newSession(folder = "") {
       savePassword: false,
       jump: "",
       charset: "utf8",
+      remoteFolder: "",
+      localFolder: "",
       bookmarks: [],
       tunnels: [],
     },

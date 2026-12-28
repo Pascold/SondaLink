@@ -113,6 +113,9 @@ export interface Session {
   jump: string;
   /** Of file names on an FTP server. */
   charset: Charset;
+  /** Folders the file panels open first, as typed; "" for the usual ones. */
+  remoteFolder: string;
+  localFolder: string;
   /** Folders of the server the user comes back to. */
   bookmarks: string[];
   tunnels: Tunnel[];
@@ -508,6 +511,7 @@ export const api = {
   forgetHostKey: (host: string, port: number) => invoke<void>("forget_host_key", { host, port }),
   /** `null` when the user cancelled, also below. */
   pickKeyFile: () => invoke<string | null>("pick_key_file"),
+  pickFolder: () => invoke<string | null>("pick_folder"),
   importSources: () => invoke<SourceView[]>("import_sources"),
   /** `null` when the user cancelled; fails with an `ImportError`. */
   findSessions: (source: ImportSource, pick: boolean) => invoke<Findings | null>("find_sessions", { source, pick }),
