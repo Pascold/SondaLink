@@ -96,6 +96,13 @@ export type Auth = "password" | "key" | "agent" | "interactive";
 export type Protocol = "ssh" | "sftp" | "ftps" | "ftps-implicit" | "ftp";
 export type Charset = "utf8" | "windows-1250" | "iso-8859-2";
 
+/** A saved command. */
+export interface Snippet {
+  name: string;
+  /** One line or more. */
+  text: string;
+}
+
 /** What a session is marked with, to tell servers apart. */
 export type Color = "none" | "red" | "orange" | "yellow" | "green" | "blue" | "purple";
 
@@ -521,6 +528,8 @@ export const api = {
   forgetHostKey: (host: string, port: number) => invoke<void>("forget_host_key", { host, port }),
   /** `null` when the user cancelled, also below. */
   pickKeyFile: () => invoke<string | null>("pick_key_file"),
+  snippets: () => invoke<Snippet[]>("snippets"),
+  saveSnippets: (snippets: Snippet[]) => invoke<Snippet[]>("save_snippets", { snippets }),
   pickFolder: () => invoke<string | null>("pick_folder"),
   importSources: () => invoke<SourceView[]>("import_sources"),
   /** `null` when the user cancelled; fails with an `ImportError`. */

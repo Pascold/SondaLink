@@ -70,6 +70,8 @@ pub fn run() {
             commands::startup,
             commands::texts,
             commands::save_settings,
+            commands::snippets,
+            commands::save_snippets,
             commands::open_outside,
             logging::read_log,
             logging::log_error,

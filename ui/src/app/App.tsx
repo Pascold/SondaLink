@@ -11,6 +11,7 @@ import { ConnectDialog } from "@/components/sessions/ConnectDialog";
 import { DeleteSessionDialog } from "@/components/sessions/DeleteSessionDialog";
 import { ImportDialog } from "@/components/sessions/ImportDialog";
 import { SessionDialog } from "@/components/sessions/SessionDialog";
+import { SnippetsDialog } from "@/components/terminal/SnippetsDialog";
 import { TerminalDialogs } from "@/components/terminal/TerminalDialogs";
 import { ConnectionMark, TerminalTab } from "@/components/terminal/TerminalTab";
 import { TransferBar } from "@/components/transfers/TransferBar";
@@ -43,6 +44,7 @@ import { loadBookmarks, toggleCompare } from "@/stores/files";
 import { keepTabs } from "@/stores/kept";
 import { colorOf, loadSessions, newSession, useSessions } from "@/stores/sessions";
 import { settingsSaved, useSettings } from "@/stores/settings";
+import { showSnippets } from "@/stores/snippets";
 import { type Tab, useTabs } from "@/stores/tabs";
 import { activePane, closeTab, focusOtherPane, split, toggleFiles, useTerminals } from "@/stores/terminals";
 import { listenToTransfers, pauseTransfers, toggleTransfers, useTransfers, whereOf } from "@/stores/transfers";
@@ -184,6 +186,7 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
         if (pane) split(pane.id, "horizontal");
       },
       "terminal.other": focusOtherPane,
+      "snippets.open": showSnippets,
       "files.toggle": () => toggleFiles(),
       "files.compare": toggleCompare,
       "edits.open": () => useEdits.setState({ shown: true }),
@@ -336,6 +339,7 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
       <EditDialogs />
       <TransferDialogs />
       <TunnelsDialog />
+      <SnippetsDialog />
       <DragLabel />
       <AboutDialog app={app} />
     </I18nContext.Provider>

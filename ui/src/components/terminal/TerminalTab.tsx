@@ -20,6 +20,7 @@ import { isMac } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { useConnect } from "@/stores/connect";
 import { useFiles } from "@/stores/files";
+import { showSnippets } from "@/stores/snippets";
 import type { Tab } from "@/stores/tabs";
 import { closePane, reconnect, split, toggleFiles, useTerminals } from "@/stores/terminals";
 
@@ -151,6 +152,10 @@ function TerminalPane({ id, visible, alone, focused }: PaneProps) {
           <ContextMenuItem disabled={!!ended} onSelect={() => view.pasteClipboard()}>
             {t("terminal.paste")}
             <ContextMenuShortcut>{keys("terminal.paste")}</ContextMenuShortcut>
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={showSnippets}>
+            {t("snippets.menu")}
+            <ContextMenuShortcut>{keys("snippets.open")}</ContextMenuShortcut>
           </ContextMenuItem>
           <ContextMenuItem onSelect={() => view.term.selectAll()}>{t("terminal.select_all")}</ContextMenuItem>
           <ContextMenuSeparator />

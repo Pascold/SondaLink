@@ -169,6 +169,39 @@ impl TransferConfig {
     }
 }
 
+/// A command the user keeps to put it into a terminal.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Snippet {
+    pub name: String,
+    /// One line or more. It is never run by itself.
+    pub text: String,
+}
+
+/// Snippets without control characters, ends of lines behind them, empty
+/// ones and copies. One without a name gets its first line.
+pub fn sane_snippets(snippets: Vec<Snippet>) -> Vec<Snippet> {
+    let mut sane: Vec<Snippet> = Vec::with_capacity(snippets.len());
+    for snippet in snippets {
+        let lines = snippet.text.replace("\r\n", "\n").replace('\r', "\n");
+        let text: String = lines
+            .chars()
+            .filter(|c| matches!(c, '\n' | '\t') || !c.is_control())
+            .collect();
+        let text = text.trim_matches('\n').trim_end().to_owned();
+        let name: String = snippet.name.chars().filter(|c| !c.is_control()).collect();
+        let name = match name.trim() {
+            "" => text.lines().next().unwrap_or_default().trim().to_owned(),
+            name => name.to_owned(),
+        };
+        let snippet = Snippet { name, text };
+        if !snippet.text.is_empty() && !sane.contains(&snippet) {
+            sane.push(snippet);
+        }
+    }
+    sane
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
@@ -199,6 +232,9 @@ pub struct AppConfig {
     pub terminal: TerminalConfig,
     #[serde(skip_serializing_if = "TransferConfig::is_default")]
     pub transfers: TransferConfig,
+    /// Saved commands.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub snippets: Vec<Snippet>,
     /// The saved servers. Last, as TOML wants tables after values.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sessions: Vec<Session>,
@@ -217,6 +253,7 @@ impl Default for AppConfig {
             editor: String::new(),
             terminal: TerminalConfig::default(),
             transfers: TransferConfig::default(),
+            snippets: Vec::new(),
             sessions: Vec::new(),
         }
     }
@@ -286,6 +323,7 @@ impl AppConfig {
         config.terminal = config.terminal.sane();
         config.transfers = config.transfers.sane();
         config.bookmarks = session::sane_bookmarks(config.bookmarks);
+        config.snippets = sane_snippets(config.snippets);
         config.give_ids();
         Ok(config)
     }
@@ -327,7 +365,8 @@ impl AppConfig {
     /// to a session here, whose saved password would then go to the server
     /// the file names. Bookmarks of this computer stay as they are: the
     /// file may come from another one. So may the commands of its sessions,
-    /// which would run without a question, so they are left out.
+    /// which would run without a question, so they are left out. Snippets
+    /// are added: nothing runs until the user has seen it and presses Enter.
     pub fn import(&mut self, file: AppConfig) -> Imported {
         let without = |session: &Session| Session {
             command: String::new(),
@@ -339,6 +378,8 @@ impl AppConfig {
         self.theme = file.theme;
         self.check_updates = file.check_updates;
         self.restore_tabs = file.restore_tabs;
+        self.snippets.extend(file.snippets);
+        self.snippets = sane_snippets(std::mem::take(&mut self.snippets));
         self.terminal = file.terminal;
         self.transfers = file.transfers;
         self.shortcuts = file
@@ -558,6 +599,41 @@ mod tests {
         // Twice the same file adds nothing.
         let imported = config.import(file);
         assert_eq!((imported.added, imported.commands), (0, 0));
+    }
+
+    #[test]
+    fn snippets_are_tidied_up() {
+        let snippet = |name: &str, text: &str| Snippet {
+            name: name.into(),
+            text: text.into(),
+        };
+        let sane = sane_snippets(vec![
+            snippet(" Disk\n ", "df -h\r\n"),
+            snippet("", "\ncd /srv\r\n\tls\u{1b}[31m\n"),
+            snippet("Disk", "df -h"),
+            snippet("nothing", " \n"),
+        ]);
+        let expected = [
+            snippet("Disk", "df -h"),
+            snippet("cd /srv", "cd /srv\n\tls[31m"),
+        ];
+        assert_eq!(sane, expected);
+        // They are written before the sessions and read again.
+        let mut config = AppConfig {
+            snippets: sane,
+            sessions: vec![server("1", "a")],
+            ..AppConfig::default()
+        };
+        let again = AppConfig::from_toml(&config.to_toml().unwrap()).unwrap();
+        assert_eq!(again, config);
+        // An import adds those that are not here.
+        let file = AppConfig {
+            snippets: vec![snippet("Disk", "df -h"), snippet("Up", "uptime")],
+            ..AppConfig::default()
+        };
+        config.import(file);
+        let names: Vec<_> = config.snippets.iter().map(|s| &*s.name).collect();
+        assert_eq!(names, ["Disk", "cd /srv", "Up"]);
     }
 
     #[test]

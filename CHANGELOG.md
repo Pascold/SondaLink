@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The tabs of saved sessions come back when SondaLink starts, with the folders
   they showed. Nothing connects by itself: each tab waits for a click. The
   settings can turn this off.
+- Saved commands (`Ctrl+Shift+S`, *Terminal* menu): keep the commands you type
+  often, find one and put it into the terminal. It runs only when you press
+  `Enter` there.
 
 ## [0.1.0] - 2026-12-26
 

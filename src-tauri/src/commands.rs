@@ -6,7 +6,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 use sondalink_core::config::{
-    self, AppConfig, Language, Scheme, TerminalConfig, Theme, TransferConfig,
+    self, AppConfig, Language, Scheme, Snippet, TerminalConfig, Theme, TransferConfig,
 };
 use sondalink_core::i18n::{self, Texts};
 use sondalink_core::paths::AppPaths;
@@ -314,6 +314,23 @@ pub fn save_settings(
         crate::updates::look_now(app);
     }
     saved
+}
+
+/// The saved commands.
+#[tauri::command]
+pub fn snippets(state: tauri::State<'_, AppState>) -> Vec<Snippet> {
+    state.config().snippets.clone()
+}
+
+/// Saves the whole list of commands and returns it as it is now.
+#[tauri::command(async)]
+pub fn save_snippets(
+    state: tauri::State<'_, AppState>,
+    snippets: Vec<Snippet>,
+) -> Result<Vec<Snippet>, String> {
+    let snippets = config::sane_snippets(snippets);
+    state.change_config(|config| config.snippets = snippets.clone())?;
+    Ok(snippets)
 }
 
 /// What the window can open outside of itself. The web view names one of

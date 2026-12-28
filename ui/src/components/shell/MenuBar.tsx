@@ -21,6 +21,7 @@ import { toggleCompare } from "@/stores/files";
 import { showImport } from "@/stores/imports";
 import { changeSettings, useSettings } from "@/stores/settings";
 import { exportConfig, importConfig, newSession } from "@/stores/sessions";
+import { showSnippets } from "@/stores/snippets";
 import { useTabs } from "@/stores/tabs";
 import { split, toggleFiles, useTerminals } from "@/stores/terminals";
 import { toggleTransfers } from "@/stores/transfers";
@@ -149,6 +150,10 @@ export function MenuBar({ onCloseTab, onToggleSidebar, onQuit }: Props) {
           <MenubarItem disabled={!terminal} onSelect={() => useTerminals.setState({ searching: terminal?.id ?? null })}>
             {t("terminal.search")}
             <MenubarShortcut>{keys("terminal.search")}</MenubarShortcut>
+          </MenubarItem>
+          <MenubarItem onSelect={showSnippets}>
+            {t("snippets.menu")}
+            <MenubarShortcut>{keys("snippets.open")}</MenubarShortcut>
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem disabled={!terminal} onSelect={() => toggleFiles()}>
