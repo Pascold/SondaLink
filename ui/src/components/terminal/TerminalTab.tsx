@@ -2,7 +2,7 @@ import { Folder, Loader2, PanelLeftClose, PanelLeftOpen, Unplug } from "lucide-r
 import { useEffect, useRef } from "react";
 
 import { FilePanel } from "@/components/files/FilePanel";
-import { ConnectBody } from "@/components/sessions/ConnectBody";
+import { ConnectOverlay } from "@/components/sessions/ConnectOverlay";
 import { ErrorBoundary } from "@/components/shell/ErrorBoundary";
 import { Button } from "@/components/ui/button";
 import {
@@ -134,20 +134,12 @@ function TerminalPane({ id, visible, alone, focused }: PaneProps) {
               </p>
             )}
             {waiting && (
-              <div
-                className={cn("absolute inset-0 z-20 grid overflow-auto p-4", pane.used ? "bg-background/60" : "bg-background")}
-                onContextMenu={(e) => e.stopPropagation()}
-              >
-                <section
-                  aria-label={tf("connect.title", { name: connection.name })}
-                  className="m-auto grid w-full max-w-md gap-4 rounded-lg border bg-card p-5 shadow-sm"
-                >
-                  <h2 className="text-base leading-snug font-semibold wrap-anywhere">
-                    {tf("connect.title", { name: connection.name })}
-                  </h2>
-                  <ConnectBody connection={connection} onClose={() => closePane(id)} onRetry={() => reconnect(id)} />
-                </section>
-              </div>
+              <ConnectOverlay
+                connection={connection}
+                covers={pane.used}
+                onClose={() => closePane(id)}
+                onRetry={() => reconnect(id)}
+              />
             )}
           </div>
         </ContextMenuTrigger>

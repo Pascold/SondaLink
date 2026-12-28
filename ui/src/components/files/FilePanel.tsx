@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { type ComponentProps, type ReactNode, useMemo, useRef, useState } from "react";
 
-import { ConnectBody } from "@/components/sessions/ConnectBody";
+import { ConnectOverlay } from "@/components/sessions/ConnectOverlay";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -313,22 +313,7 @@ function Shown({ id, title, other, pane, onClose, panel }: Props & { panel: Pane
           </p>
         )}
         {waiting && (
-          <div
-            className={cn(
-              "absolute inset-0 z-20 grid overflow-auto p-3",
-              listing ? "bg-background/60" : "bg-background",
-            )}
-          >
-            <section
-              aria-label={tf("connect.title", { name: connection.name })}
-              className="m-auto grid w-full max-w-md gap-4 rounded-lg border bg-card p-4 shadow-sm"
-            >
-              <h3 className="text-sm leading-snug font-semibold wrap-anywhere">
-                {tf("connect.title", { name: connection.name })}
-              </h3>
-              <ConnectBody connection={connection} onClose={onClose} onRetry={reconnect} />
-            </section>
-          </div>
+          <ConnectOverlay connection={connection} covers={!!listing} onClose={onClose} onRetry={reconnect} />
         )}
       </div>
       {ended ? (
