@@ -4,7 +4,7 @@ import { ErrorBoundary } from "@/components/shell/ErrorBoundary";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { useI18n } from "@/lib/i18n";
 import type { Tab } from "@/stores/tabs";
-import { closeTab } from "@/stores/terminals";
+import { closeTab, giveUp } from "@/stores/terminals";
 
 import { FilePanel } from "./FilePanel";
 
@@ -36,7 +36,7 @@ export function FilesTab({ tab, visible }: { tab: Extract<Tab, { kind: "files" }
         <ResizableHandle />
         <ResizablePanel id="remote" minSize={160}>
           <ErrorBoundary>
-            <FilePanel id={tab.remote} other={tab.local} title={tab.title} onClose={() => closeTab(tab.id)} />
+            <FilePanel id={tab.remote} other={tab.local} title={tab.title} onClose={() => giveUp(tab)} />
           </ErrorBoundary>
         </ResizablePanel>
       </ResizablePanelGroup>

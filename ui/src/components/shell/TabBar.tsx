@@ -20,6 +20,8 @@ interface Props {
   active: string | null;
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
+  /** Enter on a tab. */
+  onEnter: (id: string) => void;
   /** The plus after the tabs. */
   onNew: () => void;
   /** Shown on the left of the bar: the button that opens the side panel
@@ -29,7 +31,7 @@ interface Props {
 
 /** Tabs of the main area. The arrow keys move between them, Delete closes
  *  one. */
-export function TabBar({ tabs, active, onSelect, onClose, onNew, leading }: Props) {
+export function TabBar({ tabs, active, onSelect, onClose, onEnter, onNew, leading }: Props) {
   const { t } = useI18n();
   const keys = useKeysLabels();
   const list = useRef<HTMLDivElement>(null);
@@ -48,6 +50,7 @@ export function TabBar({ tabs, active, onSelect, onClose, onNew, leading }: Prop
     ];
     if (target !== undefined) onSelect(tabs[target].id);
     else if (event.key === "Delete") onClose(tabs[index].id);
+    else if (event.key === "Enter") onEnter(tabs[index].id);
     else return;
     event.preventDefault();
   };

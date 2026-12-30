@@ -6,10 +6,14 @@ export type PageKind = "start" | "log";
 
 /** What a tab of last time shows once it is connected. */
 export type KeptLayout =
-  /** `direction` is `null` for one terminal. */
-  | { kind: "terminal"; showFiles: boolean; direction: "horizontal" | "vertical" | null }
+  /** `direction` is `null` for one terminal, `remoteFolder` the one of the
+   *  panel beside it. */
+  | { kind: "terminal"; showFiles: boolean; direction: "horizontal" | "vertical" | null; remoteFolder: string }
   /** The folders that were open, "" for the first ones. */
   | { kind: "files"; remoteFolder: string; localFolder: string };
+
+/** A tab of last time, not connected yet (see `kept.ts`). */
+export type KeptTab = { id: string; kind: "kept"; title: string; session: string; layout: KeptLayout };
 
 export type Tab =
   | { id: string; kind: PageKind }
@@ -29,11 +33,20 @@ export type Tab =
       showFiles: boolean;
       /** That panel, once it was opened. */
       files?: string;
+      /** The tab of last time it was made from. */
+      kept?: KeptTab;
     }
   /** Files of this computer and of a server, side by side. */
-  | { id: string; kind: "files"; title: string; session: string | null; local: string; remote: string }
-  /** A tab of last time, not connected yet (see `kept.ts`). */
-  | { id: string; kind: "kept"; title: string; session: string; layout: KeptLayout };
+  | {
+      id: string;
+      kind: "files";
+      title: string;
+      session: string | null;
+      local: string;
+      remote: string;
+      kept?: KeptTab;
+    }
+  | KeptTab;
 
 type TerminalTab = Extract<Tab, { kind: "terminal" }>;
 

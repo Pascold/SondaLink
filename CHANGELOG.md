@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The command after connecting is no longer typed as the answer to a question
   the server asks at the login, such as a menu or a second password. It waits
   for the prompt.
+- Cancelling the connection of a tab of last time does not close the tab any
+  more; it waits for a click again.
+- `Enter` on a tab of last time connects it, also after a click on the tab.
+- The files beside a terminal of last time open in the folder they showed.
 
 ## [0.2.0] - 2026-12-29
 

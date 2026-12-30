@@ -21,7 +21,7 @@ import type { Sort } from "@/lib/files";
 import { useApp } from "./app";
 import { dropConnection, newConnection, updateConnection, useConnect } from "./connect";
 import { loadSessions, useSessions } from "./sessions";
-import { useTabs } from "./tabs";
+import { type KeptTab, useTabs } from "./tabs";
 
 /** The server of a panel, and its connection. */
 export interface Remote {
@@ -160,6 +160,7 @@ export function dropPanel(id: string) {
   if (request !== undefined) dropConnection(request);
   window.clearTimeout(touched.get(id));
   touched.delete(id);
+  starts.delete(id);
   useFiles.setState(({ panels: { [id]: _, ...panels } }) => ({ panels }));
 }
 
@@ -258,11 +259,8 @@ interface First {
 /** Folders to open once a panel is connected. */
 const starts = new Map<string, First>();
 
-/** The folders a tab shows, or will show once it is connected. */
-export const foldersOf = ({ local, remote }: { local: string; remote: string }) => ({
-  remoteFolder: folderOf(remote) || (starts.get(remote)?.folder ?? ""),
-  localFolder: folderOf(local),
-});
+/** The folder a panel shows, or will show once it is connected. */
+export const folderShown = (id: string) => folderOf(id) || (starts.get(id)?.folder ?? "");
 
 function connect(id: string, place: Place) {
   const remote = panelOf(id)?.remote;
@@ -294,9 +292,9 @@ async function openFirst(id: string, { folder, exact }: First) {
   if (now?.listing && !now.error) changePanel(id, { error: { ...error, missed: folder } });
 }
 
-/** The folders of a tab of last time, and which one it is. */
+/** The folders of a tab of last time, and that tab. */
 interface Kept {
-  instead: string;
+  tab: KeptTab;
   remoteFolder: string;
   localFolder: string;
 }
@@ -309,7 +307,8 @@ function openTab(place: Remote["place"], session: Session, folder: string, kept?
   if (kept?.remoteFolder) starts.set(remote, { folder: kept.remoteFolder, exact: true });
   else if (folder) starts.set(remote, { folder, exact: false });
   const saved = place.kind === "saved" ? place.id : null;
-  useTabs.getState().add({ id: remote, kind: "files", title: name, session: saved, local, remote }, kept?.instead);
+  const tab = { id: remote, kind: "files", title: name, session: saved, local, remote, kept: kept?.tab } as const;
+  useTabs.getState().add(tab, kept?.tab.id);
   connect(remote, place);
   void openLocal(
     local,
@@ -332,9 +331,11 @@ export const openFiles = (session: Session, kept?: Kept) =>
 export const openFilesAt = (session: Session, password: string, folder: string) =>
   openTab({ kind: "unsaved", session, password }, session, folder);
 
-/** Opens a panel on the connection of the terminal `beside`. */
-export function openBeside(remote: Omit<Remote, "request">, beside: number): string {
+/** Opens a panel on the connection of the terminal `beside`, in `folder` if
+ *  it showed one last time. */
+export function openBeside(remote: Omit<Remote, "request">, beside: number, folder = ""): string {
   const id = newPanel({ ...remote, request: newConnection(remote.server) });
+  if (folder) starts.set(id, { folder, exact: true });
   connect(id, { kind: "beside", request: beside });
   return id;
 }

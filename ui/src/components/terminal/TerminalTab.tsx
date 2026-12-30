@@ -22,7 +22,7 @@ import { useConnect } from "@/stores/connect";
 import { useFiles } from "@/stores/files";
 import { showSnippets } from "@/stores/snippets";
 import type { Tab } from "@/stores/tabs";
-import { closePane, reconnect, split, toggleFiles, useTerminals } from "@/stores/terminals";
+import { closePane, giveUp, reconnect, split, toggleFiles, useTerminals } from "@/stores/terminals";
 
 import { SearchBar } from "./SearchBar";
 
@@ -33,7 +33,13 @@ export function TerminalTab({ tab, visible }: { tab: Extract<Tab, { kind: "termi
   const [first, second] = tab.panes;
   const pane = (id: string) => (
     <ErrorBoundary key={id}>
-      <TerminalPane id={id} visible={visible} alone={!second} focused={tab.focused === id} />
+      <TerminalPane
+        id={id}
+        visible={visible}
+        alone={!second}
+        focused={tab.focused === id}
+        onGiveUp={() => (second ? closePane(id) : giveUp(tab))}
+      />
     </ErrorBoundary>
   );
   // The group stays when the second one comes or goes: a terminal that
@@ -90,9 +96,11 @@ interface PaneProps {
   visible: boolean;
   alone: boolean;
   focused: boolean;
+  /** Its connection is not wanted any more. */
+  onGiveUp: () => void;
 }
 
-function TerminalPane({ id, visible, alone, focused }: PaneProps) {
+function TerminalPane({ id, visible, alone, focused, onGiveUp }: PaneProps) {
   const { t, tf } = useI18n();
   const keys = useKeysLabels();
   const pane = useTerminals((s) => s.panes[id]);
@@ -138,7 +146,7 @@ function TerminalPane({ id, visible, alone, focused }: PaneProps) {
               <ConnectOverlay
                 connection={connection}
                 covers={pane.used}
-                onClose={() => closePane(id)}
+                onClose={onGiveUp}
                 onRetry={() => reconnect(id)}
               />
             )}

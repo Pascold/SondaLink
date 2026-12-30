@@ -41,7 +41,7 @@ import { listenToUpdates, useApp } from "@/stores/app";
 import { listenToWorker } from "@/stores/connect";
 import { listenToEdits, useEdits } from "@/stores/edits";
 import { loadBookmarks, toggleCompare } from "@/stores/files";
-import { keepTabs } from "@/stores/kept";
+import { keepTabs, openKept } from "@/stores/kept";
 import { colorOf, loadSessions, newSession, useSessions } from "@/stores/sessions";
 import { settingsSaved, useSettings } from "@/stores/settings";
 import { showSnippets } from "@/stores/snippets";
@@ -248,6 +248,10 @@ function Shell({ startup: { app, dataFolder } }: { startup: Startup }) {
                 active={active}
                 onSelect={activate}
                 onClose={closeTab}
+                onEnter={(id) => {
+                  const tab = tabs.find((tab) => tab.id === id);
+                  if (tab?.kind === "kept") openKept(tab);
+                }}
                 onNew={() => open("start")}
                 leading={
                   collapsed && (

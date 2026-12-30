@@ -3,11 +3,11 @@
 // of; servers that are not saved are not kept.
 import type { Session } from "@/lib/api";
 
-import { foldersOf, openFiles, useFiles } from "./files";
+import { folderShown, openFiles, useFiles } from "./files";
 import { useSessions } from "./sessions";
 import { useSettings } from "./settings";
-import { type KeptLayout, type Tab, useTabs } from "./tabs";
-import { openTerminal, plannedSplit } from "./terminals";
+import { type KeptLayout, type KeptTab, type Tab, useTabs } from "./tabs";
+import { openTerminal, panelFolder, plannedSplit } from "./terminals";
 
 const TABS_KEY = "sondalink.tabs";
 
@@ -22,9 +22,10 @@ function layoutOf(tab: Tab): KeptLayout | null {
         kind: "terminal",
         showFiles: tab.showFiles,
         direction: tab.panes.length > 1 ? (tab.direction ?? "horizontal") : plannedSplit(tab.panes[0]),
+        remoteFolder: panelFolder(tab),
       };
     case "files":
-      return { kind: "files", ...foldersOf(tab) };
+      return { kind: "files", remoteFolder: folderShown(tab.remote), localFolder: folderShown(tab.local) };
     default:
       return null;
   }
@@ -61,7 +62,8 @@ function readTab(entry: Record<string, unknown> | null, id: string, sessions: Se
     return { ...tab, layout: { kind: "files", remoteFolder: text(remoteFolder), localFolder: text(localFolder) } };
   }
   const direction = entry.direction === "horizontal" || entry.direction === "vertical" ? entry.direction : null;
-  return { ...tab, layout: { kind: "terminal", showFiles: entry.showFiles !== false, direction } };
+  const remoteFolder = text(entry.remoteFolder);
+  return { ...tab, layout: { kind: "terminal", showFiles: entry.showFiles !== false, direction, remoteFolder } };
 }
 
 function restore() {
@@ -127,11 +129,12 @@ export function keepTabs() {
 }
 
 /** Connects a tab of last time; the new one takes its place. */
-export function openKept({ id, session, layout }: Extract<Tab, { kind: "kept" }>) {
+export function openKept(tab: KeptTab) {
+  const { session, layout } = tab;
   const saved = useSessions.getState().sessions.find((other) => other.id === session);
   if (!saved) return;
   // The session may have become one for files only.
-  if (layout.kind === "terminal" && saved.protocol === "ssh") openTerminal(saved, { instead: id, ...layout });
-  else if (layout.kind === "files") openFiles(saved, { instead: id, ...layout });
-  else openFiles(saved, { instead: id, remoteFolder: "", localFolder: "" });
+  if (layout.kind === "terminal" && saved.protocol === "ssh") openTerminal(saved, { tab, ...layout });
+  else if (layout.kind === "files") openFiles(saved, { tab, ...layout });
+  else openFiles(saved, { tab, remoteFolder: "", localFolder: "" });
 }

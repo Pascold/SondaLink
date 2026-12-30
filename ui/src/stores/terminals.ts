@@ -10,6 +10,7 @@ import { connectionOf, dropConnection, isConnected, newConnection, updateConnect
 import {
   changeLook,
   dropPanel,
+  folderShown,
   goExact,
   openBeside,
   openFiles,
@@ -20,7 +21,7 @@ import {
   useFiles,
 } from "./files";
 import { useSettings } from "./settings";
-import { type Tab, useTabs } from "./tabs";
+import { type KeptTab, type PageKind, type Tab, useTabs } from "./tabs";
 
 export interface Pane {
   id: string;
@@ -122,9 +123,9 @@ const splits = new Map<string, "horizontal" | "vertical">();
 
 export const plannedSplit = (pane: string) => splits.get(pane) ?? null;
 
-/** How a tab of last time looked, and which one it is. */
+/** How a tab of last time looked, and that tab. */
 interface Kept {
-  instead: string;
+  tab: KeptTab;
   showFiles: boolean;
   direction: "horizontal" | "vertical" | null;
 }
@@ -141,8 +142,9 @@ function open(place: Pane["place"], session: Session, kept?: Kept) {
     panes: [pane.id],
     focused: pane.id,
     showFiles: kept?.showFiles ?? useFiles.getState().beside,
+    kept: kept?.tab,
   };
-  useTabs.getState().add(tab, kept?.instead);
+  useTabs.getState().add(tab, kept?.tab.id);
   // Once it is on the screen its size is known.
   window.setTimeout(() => connect(pane.id, place));
 }
@@ -233,6 +235,17 @@ export function closeTab(id: string) {
   });
 }
 
+/** Stops connecting `tab`. One of last time waits for a click again, any
+ *  other is closed. */
+export function giveUp(tab: Exclude<Tab, { kind: PageKind | "kept" }>) {
+  const known = tab.kind === "files" ? !!panelOf(tab.remote)?.listing : tab.panes.length > 1 || paneOf(tab.panes[0])?.used;
+  if (!tab.kept || known) return closeTab(tab.id);
+  // The session may have got another name meanwhile.
+  useTabs.getState().add({ ...tab.kept, title: tab.title }, tab.id);
+  if (tab.kind === "files") [tab.local, tab.remote].forEach(dropPanel);
+  else tab.panes.forEach(removePane);
+}
+
 export function closePane(id: string) {
   const tab = tabOfPane(id);
   if (!tab) return;
@@ -260,6 +273,13 @@ export function focusOtherPane() {
   if (other) paneOf(other)?.view.focus();
 }
 
+/** The folder of the panel beside the terminals: the one it shows, or the
+ *  one of last time as long as it was not opened. */
+export function panelFolder({ files, kept }: TerminalTab): string {
+  const last = kept?.layout.kind === "terminal" ? kept.layout.remoteFolder : "";
+  return (files !== undefined && folderShown(files)) || last;
+}
+
 /** Opens the file panel of a tab on the connection of `pane`, or connects
  *  it again. */
 function connectBeside(tab: TerminalTab, pane: Pane) {
@@ -267,7 +287,7 @@ function connectBeside(tab: TerminalTab, pane: Pane) {
   const files = tab.files === undefined ? undefined : panelOf(tab.files);
   if (!files) {
     const { place, server, user } = pane;
-    useTabs.getState().change(tab.id, { files: openBeside({ place, server, user }, pane.request) });
+    useTabs.getState().change(tab.id, { files: openBeside({ place, server, user }, pane.request, panelFolder(tab)) });
   } else if (files.remote && !isConnected(files.remote.request)) reconnectFiles(files.id, pane.request);
 }
 
