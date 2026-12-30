@@ -114,8 +114,9 @@ gdzie zostało zamknięte.
   które terminala nie daje.
   - *Po połączeniu* w jej formularzu: foldery serwera i tego komputera, w
     których otwierają się pliki, oraz polecenie wpisywane w każdym jej nowym
-    terminalu, na przykład `tmux attach`. `Ctrl+C`, zanim się wpisze, je
-    zatrzymuje. Jest zapisane jawnie w `config.toml`, więc bez haseł.
+    terminalu, na przykład `tmux attach`. Czeka na znak zachęty, więc na
+    pytanie serwera przy logowaniu odpowiadasz Ty. `Ctrl+C`, zanim się
+    wpisze, je zatrzymuje. Jest zapisane jawnie w `config.toml`, więc bez haseł.
   - Kolor oznacza jej karty, żeby nie pomylić serwera produkcyjnego z
     testowym.
 - **Karty z ostatniego razu** wracają po uruchomieniu SondaLink, dla

@@ -112,8 +112,9 @@ It opens where it was closed.
   a terminal, for accounts that have none.
   - *After connecting* in its form: the folders of the server and of this
     computer that its files open in, and a command typed into each of its
-    new terminals, such as `tmux attach`. `Ctrl+C` before it is typed stops
-    it. It is kept readable in `config.toml`: no passwords there.
+    new terminals, such as `tmux attach`. It waits for the prompt, so a
+    question of the server at the login is left to you. `Ctrl+C` before it is
+    typed stops it. It is kept readable in `config.toml`: no passwords there.
   - Its colour marks its tabs, to tell a production server from a test one.
 - **Tabs of last time** come back when SondaLink starts, for saved sessions,
   with their folders. Each connects only when you click *Connect*. The

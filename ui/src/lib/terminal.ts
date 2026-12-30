@@ -6,7 +6,7 @@ import { SearchAddon } from "@xterm/addon-search";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
-import { type ITheme, Terminal } from "@xterm/xterm";
+import { type IMarker, type ITheme, Terminal } from "@xterm/xterm";
 
 import { api, type TerminalSettings } from "./api";
 import { commandWithKeys, eventKeys, useKeymap } from "./keymap";
@@ -23,10 +23,16 @@ const FONTS = '"Cascadia Mono", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", 
 const RESIZE_DELAY = 80;
 
 /** The command of a session is typed when the shell has been silent for
- *  `QUIET`, but not later than `PATIENCE` after the connection. Typed
- *  earlier it would show up twice, above the prompt and behind it. */
+ *  `QUIET` and seems to wait for one. Typed earlier it would show up twice,
+ *  above the prompt and behind it, or answer a question of the server. */
 const QUIET = 250;
-const PATIENCE = 4000;
+/** If no prompt is seen, it is typed this long after the connection. */
+const PATIENCE = 10_000;
+/** A question of the server puts it off, but not for longer than this: the
+ *  user is at work by then. */
+const LONGEST = 60_000;
+/** Ends of lines that are no prompt: `Password:`, `[y/N]`, `Loading...` */
+const NO_PROMPT = /[.:?…)\]]$/;
 
 /** The longest text a server may put into the clipboard, in base64. */
 const LARGEST_CLIPBOARD = 1 << 20;
@@ -184,10 +190,10 @@ export class TerminalView {
   private resizing: number | undefined;
   private typed: { data: string; binary: boolean }[] = [];
   private sending = false;
-  /** The command that waits for the shell, and until when. */
-  private first: { command: string; latest: number; timer: number } | null = null;
-  /** The connection that wrote something last. */
-  private heard: number | null = null;
+  /** The command that waits for the shell, and since when. */
+  private first: { command: string; since: number; timer: number } | null = null;
+  /** The line of the last question of the server. */
+  private question: IMarker | undefined;
   private settings: TerminalSettings;
   private readonly events: TerminalEvents;
 
@@ -240,7 +246,7 @@ export class TerminalView {
       if (this.first && event.type === "keydown" && !["Control", "Shift", "Alt", "Meta"].includes(event.key)) {
         // Nothing the user types gets in front of it, but Ctrl+C is a no.
         if (event.ctrlKey && event.key.toLowerCase() === "c") this.dropFirst();
-        else this.typeFirst();
+        else this.beforeUser();
       }
       const keys = eventKeys(event);
       if (!keys) return true;
@@ -344,7 +350,6 @@ export class TerminalView {
   /** Shows output of connection `request`, and tells the Rust side when it
    *  is on the screen, so it never sends more than can be shown. */
   write(request: number, data: ArrayBuffer) {
-    this.heard = request;
     this.waitForQuiet();
     this.term.write(new Uint8Array(data), () => {
       api.terminalShown(request, data.byteLength).catch(() => {});
@@ -358,16 +363,42 @@ export class TerminalView {
     this.sendSize();
     this.dropFirst();
     if (!command) return;
-    const timer = window.setTimeout(() => this.typeFirst(), PATIENCE);
-    this.first = { command, latest: performance.now() + PATIENCE, timer };
-    if (this.heard === request) this.waitForQuiet();
+    this.first = { command, since: performance.now(), timer: 0 };
+    this.waitForQuiet();
   }
 
-  private waitForQuiet() {
+  /** What the shell seems to do, from the text before the cursor. */
+  private seems(): "ready" | "asking" | "busy" {
+    // Shells turn this on while they read a command.
+    if (this.term.modes.bracketedPasteMode) return "ready";
+    const { active } = this.term.buffer;
+    const line = active.getLine(active.baseY + active.cursorY)?.translateToString(true, 0, active.cursorX).trim();
+    // An answer that is being typed stands behind its question.
+    if (this.question?.line === active.baseY + active.cursorY) return "asking";
+    if (!line) return "busy";
+    if (!NO_PROMPT.test(line)) return "ready";
+    this.question?.dispose();
+    this.question = this.term.registerMarker(0);
+    return "asking";
+  }
+
+  private waitForQuiet(wait = QUIET) {
     if (!this.first) return;
     window.clearTimeout(this.first.timer);
-    const wait = Math.max(0, Math.min(QUIET, this.first.latest - performance.now()));
-    this.first.timer = window.setTimeout(() => this.typeFirst(), wait);
+    this.first.timer = window.setTimeout(() => {
+      if (!this.first) return;
+      const waited = performance.now() - this.first.since;
+      const seems = this.seems();
+      if (waited > LONGEST) this.dropFirst();
+      else if (seems === "ready" || (seems === "busy" && waited >= PATIENCE)) this.typeFirst();
+      else this.waitForQuiet(seems === "busy" ? PATIENCE - waited : LONGEST);
+    }, wait);
+  }
+
+  /** The user is about to type. That comes after the command, unless it is
+   *  the answer to a question. */
+  private beforeUser() {
+    if (this.first && this.seems() !== "asking") this.typeFirst();
   }
 
   private typeFirst() {
@@ -379,6 +410,8 @@ export class TerminalView {
   private dropFirst() {
     window.clearTimeout(this.first?.timer);
     this.first = null;
+    this.question?.dispose();
+    this.question = undefined;
   }
 
   /** The connection is gone; the screen stays. */
@@ -431,7 +464,7 @@ export class TerminalView {
       this.events.confirmPaste(clean);
       return;
     }
-    this.typeFirst();
+    this.beforeUser();
     this.term.paste(clean);
     this.term.focus();
   }
@@ -445,7 +478,7 @@ export class TerminalView {
 
   /** Types text without running it. */
   insert(text: string) {
-    this.typeFirst();
+    this.beforeUser();
     this.type(text, false);
     this.term.focus();
   }

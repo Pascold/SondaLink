@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The command after connecting is no longer typed as the answer to a question
+  the server asks at the login, such as a menu or a second password. It waits
+  for the prompt.
+
 ## [0.2.0] - 2026-12-29
 
 ### Added
