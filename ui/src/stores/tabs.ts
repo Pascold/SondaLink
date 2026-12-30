@@ -60,6 +60,8 @@ interface TabsStore {
    *  that one is there. */
   add: (tab: Tab, instead?: string) => void;
   change: (id: string, change: Partial<Omit<TerminalTab, "id" | "kind">>) => void;
+  /** Gives the tabs of a saved session its name. */
+  rename: (session: string, title: string) => void;
   focusPane: (pane: string) => void;
   close: (id: string) => void;
   /** The next (1) or previous (-1) tab, round. */
@@ -90,6 +92,12 @@ export const useTabs = create<TabsStore>((set) => ({
     set(({ tabs }) => ({
       tabs: tabs.map((tab) => (tab.id === id && tab.kind === "terminal" ? { ...tab, ...change } : tab)),
     })),
+
+  rename: (session, title) =>
+    set(({ tabs }) => {
+      const old = (tab: Tab) => "session" in tab && tab.session === session && tab.title !== title;
+      return tabs.some(old) ? { tabs: tabs.map((tab) => (old(tab) ? { ...tab, title } : tab)) } : {};
+    }),
 
   focusPane: (pane) =>
     set(({ tabs }) => {

@@ -9,6 +9,7 @@ import { useApp } from "./app";
 import { connectionOf, dropConnection, isConnected, newConnection, updateConnection, useConnect } from "./connect";
 import {
   changeLook,
+  changePanel,
   dropPanel,
   folderShown,
   goExact,
@@ -20,6 +21,7 @@ import {
   savedSession,
   useFiles,
 } from "./files";
+import { useSessions } from "./sessions";
 import { useSettings } from "./settings";
 import { type KeptTab, type PageKind, type Tab, useTabs } from "./tabs";
 
@@ -304,6 +306,22 @@ export function toggleFiles(id?: string) {
   if (pane) connectBeside({ ...tab, showFiles }, pane);
   if (!showFiles) paneOf(tab.focused)?.view.focus();
 }
+
+// Tabs have the names of their sessions, also after those change.
+useSessions.subscribe(({ sessions }, before) => {
+  if (sessions === before.sessions) return;
+  for (const { id, name } of sessions) {
+    if (before.sessions.find((session) => session.id === id)?.name === name) continue;
+    useTabs.getState().rename(id, name);
+    for (const { id: pane, place, server } of Object.values(useTerminals.getState().panes)) {
+      if (place.kind === "saved" && place.id === id) changePane(pane, { server: { ...server, name } });
+    }
+    for (const { id: panel, remote } of Object.values(useFiles.getState().panels)) {
+      if (remote?.place.kind !== "saved" || remote.place.id !== id) continue;
+      changePanel(panel, { remote: { ...remote, server: { ...remote.server, name } } });
+    }
+  }
+});
 
 // Terminals follow their connections.
 useConnect.subscribe(({ connections }, before) => {

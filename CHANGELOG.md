@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   more; it waits for a click again.
 - `Enter` on a tab of last time connects it, also after a click on the tab.
 - The files beside a terminal of last time open in the folder they showed.
+- Open tabs take the new name when their session is renamed.
 
 ## [0.2.0] - 2026-12-29
 
