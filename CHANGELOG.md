@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The files beside a terminal of last time open in the folder they showed.
 - Open tabs take the new name when their session is renamed.
 
+### Security
+
+- Linux: updated `zbus` and `zvariant`, which talk to the password store of
+  the system. A message of another program could use up the memory or cut the
+  connection (RUSTSEC-2026-0740, RUSTSEC-2026-0741).
+
 ## [0.2.0] - 2026-12-29
 
 ### Added
