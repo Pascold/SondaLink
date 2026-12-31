@@ -29,7 +29,7 @@ ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-pro
 zeroize = "1.9.2"
 
 [target.'cfg(windows)'.dependencies]
-windows-registry = "0.6.1"
+windows-registry = "0.101.0"
 windows-sys = { version = "0.61.2", features = ["Win32_Globalization", "Win32_Storage_FileSystem"] }
 
 [dev-dependencies]
