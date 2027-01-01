@@ -381,6 +381,8 @@ function Compared({
     entries.map(({ name }) => name).filter((name) => wanted.some((one) => differences.get(name) === one));
   const parts = DIFFERENCES.map((one) => ({ one, count: named(one).length })).filter(({ count }) => count > 0);
   const missing = named("only", "newer");
+  const seen = parts.reduce((sum, { count }) => sum + count, 0);
+  const unseen = differences.size - seen;
   return (
     <div
       role="status"
@@ -388,9 +390,12 @@ function Compared({
       className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b bg-sidebar px-2.5 py-1 text-xs text-muted-foreground"
     >
       <span className="min-w-0 flex-1 basis-32">
-        {parts.length === 0
+        {differences.size === 0
           ? t("files.compare_same")
-          : parts.map(({ one, count }) => tf(`files.compare_count_${one}`, { count })).join(", ")}
+          : [
+              ...parts.map(({ one, count }) => tf(`files.compare_count_${one}`, { count })),
+              ...(unseen > 0 ? [tf("files.compare_count_unseen", { count: unseen })] : []),
+            ].join(", ")}
       </span>
       {missing.length > 0 && (
         <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => onSelect(missing)}>
