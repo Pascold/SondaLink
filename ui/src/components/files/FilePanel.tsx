@@ -18,7 +18,7 @@ import {
   Unplug,
   X,
 } from "lucide-react";
-import { type ComponentProps, type ReactNode, useMemo, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import { ConnectOverlay } from "@/components/sessions/ConnectOverlay";
 import {
@@ -103,6 +103,21 @@ function Shown({ id, title, other, pane, onClose, panel }: Props & { panel: Pane
     [listing, sort, hidden, text, language],
   );
   const chosen = useMemo(() => entries.filter((entry) => selection.names.has(entry.name)), [entries, selection]);
+
+  // A new file that cannot be seen looks as if it had not been made.
+  const made = listing?.entries.find((entry) => entry.name === panel.made);
+  const unseen = made && !entries.includes(made) ? made : undefined;
+  const seen = made !== undefined && !unseen;
+  useEffect(() => {
+    // From then on it is a file like any other, also for a later filter.
+    if (seen) changePanel(id, { made: null });
+  }, [seen, id]);
+  const showMade = ({ name, hidden }: Entry) => {
+    setFilter({ path, text: "" });
+    if (hidden) changeLook({ hidden });
+    refresh(id, name);
+    list.current?.focus();
+  };
 
   const differences = useMemo(
     () => (listing && across ? compareFolders(listing.entries, across.entries) : null),
@@ -282,9 +297,31 @@ function Shown({ id, title, other, pane, onClose, panel }: Props & { panel: Pane
           </button>
         </div>
       )}
+      {unseen && ready && (
+        <div
+          role="status"
+          className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b bg-sidebar px-2.5 py-1 text-xs"
+        >
+          <span className="min-w-0 flex-1 basis-32 wrap-anywhere">
+            {tf(unseen.hidden && !hidden ? "files.made_hidden" : "files.made_filtered", { name: shownName(unseen.name) })}
+          </span>
+          <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => showMade(unseen)}>
+            {t(unseen.hidden && !hidden ? "files.hidden" : "files.filter_clear")}
+          </Button>
+          <button
+            type="button"
+            aria-label={t("shell.dismiss")}
+            title={t("shell.dismiss")}
+            onClick={() => changePanel(id, { made: null })}
+            className="grid size-4 shrink-0 place-items-center rounded-sm hover:bg-accent"
+          >
+            <X className="size-3" />
+          </button>
+        </div>
+      )}
       <div
         className={cn(
-          "relative min-h-0 flex-1",
+          "relative min-h-0 flex-1 overflow-hidden",
           dropHere &&
             "after:pointer-events-none after:absolute after:inset-0 after:border-2 after:border-primary after:bg-primary/5",
         )}

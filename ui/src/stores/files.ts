@@ -50,6 +50,8 @@ export interface Panel {
   at: number;
   /** What to select once the folder is read. */
   select: string | null;
+  /** What was just made or renamed here. */
+  made: string | null;
   /** Shows the folder of the terminal whenever that changes. */
   follow: boolean;
 }
@@ -149,6 +151,7 @@ function newPanel(remote: Remote | null): string {
     history: [],
     at: -1,
     select: null,
+    made: null,
     follow: false,
   };
   useFiles.setState(({ panels }) => ({ panels: { ...panels, [id]: panel } }));
@@ -187,7 +190,8 @@ async function read(id: string, folder: string, goal: Goal, history?: Pick<Panel
       visited = [...visited.slice(0, at + 1), listing.path].slice(-100);
       at = visited.length - 1;
     }
-    changePanel(id, { listing, loading: false, history: visited, at, select: select ?? null });
+    const made = listing.path === now.listing?.path ? now.made : null;
+    changePanel(id, { listing, loading: false, history: visited, at, select: select ?? null, made });
     if (!panel.remote) remember(FOLDER_KEY, listing.path);
   } catch (error) {
     if (panelOf(id)?.turn === turn) changePanel(id, { loading: false, error: asFileError(error) });
@@ -364,7 +368,7 @@ export function reconnectFiles(id: string, beside?: Remote) {
   const { place, server, user } = beside ?? loginNow(panel.remote);
   const remote = { place, server, user, request: newConnection(server) };
   // What another server showed says nothing about this one.
-  const moved = { listing: null, turn: panel.turn + 1, loading: false, history: [], at: -1, select: null };
+  const moved = { listing: null, turn: panel.turn + 1, loading: false, history: [], at: -1, select: null, made: null };
   changePanel(id, { remote, error: null, ...(sameServer(panel.remote, remote) ? {} : moved) });
   connect(id, beside ? { kind: "beside", request: beside.request } : place);
 }
@@ -432,9 +436,12 @@ export function ask(dialog: FilesDialog) {
   useFiles.setState({ dialog });
 }
 
-/** Reads the folder again if the panel still shows it. */
-export function changed({ panel, folder }: Spot, select?: string) {
-  if (folderOf(panel) === folder) refresh(panel, select);
+/** Reads the folder again if the panel still shows it; `made` is what is
+ *  new there. */
+export function changed({ panel, folder }: Spot, made?: string) {
+  if (folderOf(panel) !== folder) return;
+  if (made !== undefined) changePanel(panel, { made });
+  refresh(panel, made);
 }
 
 export interface Work {
