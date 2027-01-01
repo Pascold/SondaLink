@@ -112,7 +112,7 @@ function Shown({ id, title, other, pane, onClose, panel }: Props & { panel: Pane
   const waiting = connection && !connection.ended && !(connection.outcome && "ok" in connection.outcome);
   const ended = connection?.ended;
   const ready = !!listing && !waiting && !ended;
-  const reconnect = () => reconnectFiles(id, terminal && isConnected(terminal.request) ? terminal.request : undefined);
+  const reconnect = () => reconnectFiles(id, terminal && isConnected(terminal.request) ? terminal : undefined);
   const goToTerminal = () => {
     if (terminal?.folder) void goExact(id, terminal.folder);
     else if (pane) ask({ kind: "report", pane });

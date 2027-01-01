@@ -13,11 +13,13 @@ import {
   dropPanel,
   folderShown,
   goExact,
+  loginNow,
   openBeside,
   openFiles,
   openFilesAt,
   panelOf,
   reconnectFiles,
+  sameServer,
   savedSession,
   useFiles,
 } from "./files";
@@ -179,7 +181,8 @@ export function reconnect(id: string) {
   if (!pane || (connection && !connection.ended && !(connection.outcome && "error" in connection.outcome))) return;
   dropConnection(pane.request);
   if (pane.used) pane.view.startOver();
-  changePane(id, { request: newConnection(pane.server), folder: null });
+  const { server, user } = loginNow(pane);
+  changePane(id, { server, user, request: newConnection(server), folder: null });
   connect(id, pane.place);
 }
 
@@ -189,8 +192,9 @@ export function split(id: string, direction: "horizontal" | "vertical") {
   const pane = paneOf(id);
   const tab = tabOfPane(id);
   if (!pane || !tab || tab.panes.length > 1) return;
-  const place: Place = isOpen(pane) ? { kind: "beside", request: pane.request } : pane.place;
-  const added = newPane(pane);
+  const open = isOpen(pane);
+  const place: Place = open ? { kind: "beside", request: pane.request } : pane.place;
+  const added = newPane(open ? pane : loginNow(pane));
   useTabs.getState().change(tab.id, { panes: [id, added.id], direction, focused: added.id });
   window.setTimeout(() => connect(added.id, place));
 }
@@ -283,14 +287,16 @@ export function panelFolder({ files, kept }: TerminalTab): string {
 }
 
 /** Opens the file panel of a tab on the connection of `pane`, or connects
- *  it again. */
+ *  it again. It never stays on another server than the one `pane` has now. */
 function connectBeside(tab: TerminalTab, pane: Pane) {
   if (!tab.showFiles) return;
   const files = tab.files === undefined ? undefined : panelOf(tab.files);
   if (!files) {
     const { place, server, user } = pane;
     useTabs.getState().change(tab.id, { files: openBeside({ place, server, user }, pane.request, panelFolder(tab)) });
-  } else if (files.remote && !isConnected(files.remote.request)) reconnectFiles(files.id, pane.request);
+  } else if (files.remote && !(isConnected(files.remote.request) && sameServer(files.remote, pane))) {
+    reconnectFiles(files.id, pane);
+  }
 }
 
 /** Shows or hides the file panel beside the terminals of a tab. New tabs

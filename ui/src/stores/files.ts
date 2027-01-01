@@ -280,6 +280,21 @@ function connect(id: string, place: Place) {
 export const savedSession = (place: Place): Session | undefined =>
   place.kind === "saved" ? useSessions.getState().sessions.find(({ id }) => id === place.id) : undefined;
 
+type Login = Pick<Remote, "place" | "server" | "user">;
+
+/** The same login with the address the saved session has now: that may
+ *  have changed since it was opened. */
+export function loginNow<T extends Login>(login: T): T {
+  const session = savedSession(login.place);
+  if (!session) return login;
+  const { name, host, port, user } = session;
+  return { ...login, server: { name, host, port }, user };
+}
+
+/** Both lead to the same user of the same server. */
+export const sameServer = (a: Login, b: Login) =>
+  a.user === b.user && a.server.host === b.server.host && a.server.port === b.server.port;
+
 /** Opens the first folder of a panel, or the home folder if that one cannot
  *  be read, and says so. */
 async function openFirst(id: string, { folder, exact }: First) {
@@ -340,15 +355,18 @@ export function openBeside(remote: Omit<Remote, "request">, beside: number, fold
   return id;
 }
 
-/** Connects a panel again, on the connection of a terminal if there is
- *  one. */
-export function reconnectFiles(id: string, beside?: number) {
+/** Connects a panel again, on the connection of the terminal `beside` if
+ *  there is one. */
+export function reconnectFiles(id: string, beside?: Remote) {
   const panel = panelOf(id);
   if (!panel?.remote) return;
   dropConnection(panel.remote.request);
-  const request = newConnection(panel.remote.server);
-  changePanel(id, { remote: { ...panel.remote, request }, error: null });
-  connect(id, beside === undefined ? panel.remote.place : { kind: "beside", request: beside });
+  const { place, server, user } = beside ?? loginNow(panel.remote);
+  const remote = { place, server, user, request: newConnection(server) };
+  // What another server showed says nothing about this one.
+  const moved = { listing: null, turn: panel.turn + 1, loading: false, history: [], at: -1, select: null };
+  changePanel(id, { remote, error: null, ...(sameServer(panel.remote, remote) ? {} : moved) });
+  connect(id, beside ? { kind: "beside", request: beside.request } : place);
 }
 
 // Panels show a folder as soon as they are connected.
