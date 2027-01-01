@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Updated libraries, among them those for the menus and dialogs, the network
+  and the calls of Windows.
+
 ## [0.2.1] - 2026-12-30
 
 ### Fixed
