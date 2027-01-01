@@ -12,6 +12,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated libraries, among them those for the menus and dialogs, the network
   and the calls of Windows.
 
+### Fixed
+
+- A tab whose session got another address takes it when it connects again. The
+  status bar kept the old one, *Forget the old key* forgot the key of the old
+  server, and the files beside a terminal could stay there.
+- Comparing folders counts differences in files that are hidden or filtered
+  out. It said that everything was the same.
+- A new or renamed file that is hidden or does not match the filter is
+  mentioned above the list, with a button that shows it. It seemed not to have
+  been made.
+
 ## [0.2.1] - 2026-12-30
 
 ### Fixed
