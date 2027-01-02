@@ -4477,7 +4477,7 @@ dependencies = [
 
 [[package]]
 name = "sondalink"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "arboard",
  "async-trait",
@@ -4502,7 +4502,7 @@ dependencies = [
 
 [[package]]
 name = "sondalink-core"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "base64ct",
@@ -4528,7 +4528,7 @@ dependencies = [
 
 [[package]]
 name = "sondalink-ftp"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "encoding_rs",
@@ -4549,7 +4549,7 @@ dependencies = [
 
 [[package]]
 name = "sondalink-ssh"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "futures-util",
